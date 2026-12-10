@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+  />
+  <title>BLD Forge — 3x3 Blindfolded</title>
+
+  <!-- PWA & iOS Safari Meta Tags -->
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" content="#0e1015" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="BLD Forge" />
+  <meta name="format-detection" content="telephone=no" />
+
+  <!-- Apple Touch Icon SVG inline data URI -->
+  <link
+    rel="apple-touch-icon"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' fill='%23161922'/%3E%3Cg transform='translate(30,30)'%3E%3Crect x='0' y='0' width='36' height='36' rx='7' fill='%23e2e8f0'/%3E%3Crect x='42' y='0' width='36' height='36' rx='7' fill='%233b82f6'/%3E%3Crect x='84' y='0' width='36' height='36' rx='7' fill='%23f97316'/%3E%3Crect x='0' y='42' width='36' height='36' rx='7' fill='%2322c55e'/%3E%3Crect x='42' y='42' width='36' height='36' rx='7' fill='%236366f1'/%3E%3Crect x='84' y='42' width='36' height='36' rx='7' fill='%23ef4444'/%3E%3Crect x='0' y='84' width='36' height='36' rx='7' fill='%23eab308'/%3E%3Crect x='42' y='84' width='36' height='36' rx='7' fill='%23e2e8f0'/%3E%3Crect x='84' y='84' width='36' height='36' rx='7' fill='%233b82f6'/%3E%3C/g%3E%3C/svg%3E"
+  />
+
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header con Safe Area Top -->
+    <header class="top-header">
+      <div class="header-left">
+        <span class="brand-dot"></span>
+        <h1>BLD Forge</h1>
+        <span id="active-profile-badge" class="badge-pill">Default</span>
+      </div>
+      <div class="header-right">
+        <span id="offline-status-pill" class="status-pill" title="Stato cache offline">
+          <span class="status-dot"></span>
+          <span id="offline-status-text">Offline Ready</span>
+        </span>
+        <button id="btn-ios-help" class="icon-btn" aria-label="Guida installazione iOS" title="Installa su iPhone">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 16v-4M12 8h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Banner Installazione iOS (richiamabile / chiudibile) -->
+    <div id="ios-install-banner" class="ios-banner hidden" role="region" aria-label="Installa PWA su iPhone">
+      <div class="ios-banner-content">
+        <strong>Installa BLD Forge su iPhone</strong>
+        <p>
+          Tocca il pulsante <strong>Condividi</strong>
+          <span class="inline-icon" aria-hidden="true">⍐</span> nella barra di Safari e scegli
+          <strong>"Aggiungi alla schermata Home"</strong> per usarla a schermo intero senza internet.
+        </p>
+      </div>
+      <button id="btn-close-ios-banner" class="icon-btn" aria-label="Chiudi avviso">✕</button>
+    </div>
+
+    <!-- Area Contenuto Principale -->
+    <main class="main-content">
+      <!-- ==================== TAB 1: GENERATORE & IMPOSTAZIONI ==================== -->
+      <section id="tab-generator" class="tab-view active" aria-labelledby="nav-generator">
+        <!-- Selettore Modalità Input -->
+        <div class="card">
+          <div class="card-header-row">
+            <h2>Input Sequenza BLD</h2>
+            <div class="segmented-control" role="tablist">
+              <button class="seg-btn active" data-input-mode="letters">Lettere</button>
+              <button class="seg-btn" data-input-mode="colors">Colori Pezzo</button>
+            </div>
+          </div>
+
+          <!-- Modalità 1A: Inserimento Lettere -->
+          <div id="mode-letters-panel">
+            <div class="piece-type-toggle">
+              <label class="radio-chip">
+                <input type="radio" name="letterPieceType" value="edges" checked />
+                <span>Spigoli</span>
+              </label>
+              <label class="radio-chip">
+                <input type="radio" name="letterPieceType" value="corners" />
+                <span>Angoli</span>
+              </label>
+            </div>
+            <div class="input-group">
+              <input
+                type="text"
+                id="letters-input"
+                class="text-input mono uppercase"
+                placeholder="Es. A D F G Q R..."
+                autocomplete="off"
+                autocorrect="off"
+                spellcheck="false"
+              />
+              <button id="btn-clear-letters" class="btn-secondary">Pulisci</button>
+            </div>
+            <p class="helper-text">
+              Inserisci le lettere target in ordine di memorizzazione. Le lettere non valide vengono segnalate.
+            </p>
+          </div>
+
+          <!-- Modalità 1B: Inserimento Colori Pezzo -->
+          <div id="mode-colors-panel" class="hidden">
+            <div class="piece-type-toggle">
+              <label class="radio-chip">
+                <input type="radio" name="colorPieceType" value="edges" checked />
+                <span>Spigoli (2 colori)</span>
+              </label>
+              <label class="radio-chip">
+                <input type="radio" name="colorPieceType" value="corners" />
+                <span>Angoli (3 colori)</span>
+              </label>
+            </div>
+
+            <p class="helper-text highlight-note">
+              <strong>Regola Buffer:</strong> seleziona come <strong>1° colore</strong> sempre quello sullo sticker del buffer (es. <em>Bianco</em> per faccia U).
+            </p>
+
+            <div class="color-slots" id="color-slots-display">
+              <div class="color-slot" data-slot="0">1° Buffer</div>
+              <div class="color-slot" data-slot="1">2° Colore</div>
+              <div class="color-slot hidden" data-slot="2" id="slot-corner-3">3° Colore</div>
+            </div>
+
+            <div class="color-palette" id="color-palette">
+              <button type="button" class="swatch-btn" data-color="bianco" style="--swatch:#f1f5f9; --text:#0f172a;">Bianco (U)</button>
+              <button type="button" class="swatch-btn" data-color="blu" style="--swatch:#3b82f6; --text:#ffffff;">Blu (L)</button>
+              <button type="button" class="swatch-btn" data-color="arancione" style="--swatch:#f97316; --text:#ffffff;">Arancio (F)</button>
+              <button type="button" class="swatch-btn" data-color="verde" style="--swatch:#22c55e; --text:#052e16;">Verde (R)</button>
+              <button type="button" class="swatch-btn" data-color="rosso" style="--swatch:#ef4444; --text:#ffffff;">Rosso (B)</button>
+              <button type="button" class="swatch-btn" data-color="giallo" style="--swatch:#eab308; --text:#0f172a;">Giallo (D)</button>
+            </div>
+
+            <div id="color-resolver-feedback" class="resolver-feedback">
+              Seleziona i colori del pezzo da identificare.
+            </div>
+
+            <div class="action-row">
+              <button id="btn-reset-color-pick" class="btn-secondary">Reset Colori</button>
+              <button id="btn-append-resolved" class="btn-primary" disabled>Aggiungi Lettera</button>
+            </div>
+
+            <div class="resolved-queue-box">
+              <span class="label-small">Sequenza costruita:</span>
+              <div id="color-built-sequence" class="mono sequence-preview">—</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Output Mnemonico Deterministico -->
+        <div class="card">
+          <div class="card-header-row">
+            <h2>Frase Mnemonica Deterministica</h2>
+            <button id="btn-save-to-history" class="btn-accent-small">Salva in Storico</button>
+          </div>
+
+          <div id="mnemonic-sentence-box" class="mnemonic-box">
+            Inserisci una sequenza di lettere per generare la frase deterministica.
+          </div>
+
+          <div id="mnemonic-breakdown" class="breakdown-list"></div>
+        </div>
+
+        <!-- Impostazioni Generatore & Dizionario Personalizzato -->
+        <div class="card">
+          <div class="card-header-row">
+            <h2>Impostazioni & Dizionario</h2>
+            <button id="btn-toggle-dict-editor" class="btn-secondary">Modifica Parole</button>
+          </div>
+
+          <div class="settings-grid">
+            <label class="setting-item">
+              <span>Raggruppamento</span>
+              <select id="set-grouping" class="select-input">
+                <option value="pairs">Coppie di lettere (es. AD - FG)</option>
+                <option value="single">Lettere singole (es. A - D - F)</option>
+              </select>
+            </label>
+
+            <label class="setting-item">
+              <span>Formato Frase</span>
+              <select id="set-sentence-format" class="select-input">
+                <option value="narrative">Struttura Soggetto-Azione-Oggetto</option>
+                <option value="chain">Catena separata</option>
+              </select>
+            </label>
+
+            <label class="setting-item">
+              <span>Separatore</span>
+              <select id="set-separator" class="select-input">
+                <option value=" • ">Punto ( • )</option>
+                <option value=" → ">Freccia ( → )</option>
+                <option value=" | ">Barra ( | )</option>
+                <option value=" - ">Trattino ( - )</option>
+              </select>
+            </label>
+
+            <label class="setting-toggle">
+              <input type="checkbox" id="set-show-letters" checked />
+              <span>Mostra lettere originali nei token</span>
+            </label>
+
+            <label class="setting-toggle">
+              <input type="checkbox" id="set-show-setups" checked />
+              <span>Mostra Setup / Anti-setup accanto ai token</span>
+            </label>
+          </div>
+
+          <!-- Editor Dizionario Deterministico (Collassabile) -->
+          <div id="dictionary-editor-panel" class="dict-editor hidden">
+            <hr class="divider" />
+            <h3>Assegna Parola a Coppia o Lettera</h3>
+            <p class="helper-text">
+              Inserisci 1 lettera (es. <code>A</code>) o 2 lettere (es. <code>AD</code>) e la parola fissa associata. Se non assegnata, l'app usa una sillaba fonetica deterministica fissa.
+            </p>
+            <div class="dict-form-row">
+              <input type="text" id="dict-key-input" class="text-input mono uppercase" maxlength="2" placeholder="AD" />
+              <input type="text" id="dict-val-input" class="text-input" placeholder="Parola (es. Adamo)" />
+              <button id="btn-save-dict-entry" class="btn-primary">Salva</button>
+            </div>
+            <div id="custom-dict-list" class="custom-dict-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: WIKI SETUP & LISTE PERSONALIZZATE ==================== -->
+      <section id="tab-wiki" class="tab-view" aria-labelledby="nav-wiki">
+        <!-- Selettore Profilo Wiki -->
+        <div class="card">
+          <div class="card-header-row">
+            <h2>Profilo Setup & Permutazioni</h2>
+            <button id="btn-new-profile" class="btn-accent-small">+ Nuova Lista</button>
+          </div>
+
+          <div class="profile-controls">
+            <select id="wiki-profile-select" class="select-input"></select>
+            <button id="btn-reset-profile" class="btn-secondary" title="Ripristina valori default">Ripristina</button>
+            <button id="btn-delete-profile" class="btn-danger hidden" title="Elimina lista">Elimina</button>
+          </div>
+
+          <!-- Algoritmo di Permutazione Attivo -->
+          <div class="jperm-box">
+            <div class="jperm-header">
+              <span class="label-small">Algoritmo di Permutazione (J-perm)</span>
+              <button id="btn-edit-jperm" class="link-btn">Modifica</button>
+            </div>
+            <div id="jperm-display" class="mono alg-text">R U2 R' U' R U2 L' U R' U' L</div>
+            <div id="jperm-edit-row" class="dict-form-row hidden">
+              <input type="text" id="jperm-input" class="text-input mono" />
+              <button id="btn-save-jperm" class="btn-primary">Salva</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Legenda Colori & Facce -->
+        <details class="card accordion-card">
+          <summary class="accordion-summary">Riferimento Facce & Ghiere 3x3</summary>
+          <div id="faces-reference-grid" class="faces-grid"></div>
+        </details>
+
+        <!-- Filtri Wiki -->
+        <div class="card compact-card">
+          <div class="wiki-toolbar">
+            <div class="segmented-control">
+              <button class="seg-btn active" data-wiki-type="corners">Angoli (24)</button>
+              <button class="seg-btn" data-wiki-type="edges">Spigoli (24)</button>
+            </div>
+            <input
+              type="search"
+              id="wiki-search-input"
+              class="text-input"
+              placeholder="Cerca lettera, colore o mossa..."
+            />
+          </div>
+        </div>
+
+        <!-- Lista Card Lettere Wiki -->
+        <div id="wiki-items-container" class="wiki-list"></div>
+      </section>
+
+      <!-- ==================== TAB 3: TIMER BLD & STORICO ==================== -->
+      <section id="tab-trainer" class="tab-view" aria-labelledby="nav-trainer">
+        <div class="card timer-card">
+          <div class="card-header-row">
+            <h2>Cronometro BLD</h2>
+            <span id="timer-phase-badge" class="badge-pill">Pronto</span>
+          </div>
+
+          <!-- Scramble 3x3 -->
+          <div class="scramble-box">
+            <div class="scramble-header">
+              <span class="label-small">Scramble 3x3</span>
+              <button id="btn-new-scramble" class="link-btn">Nuovo Scramble</button>
+            </div>
+            <div id="scramble-text" class="mono scramble-moves"></div>
+          </div>
+
+          <!-- Display Tempo -->
+          <div id="timer-tap-zone" class="timer-display-zone" role="button" tabindex="0">
+            <div id="main-timer-clock" class="timer-clock mono">00:00.00</div>
+            <div class="timer-sub-splits">
+              <div>
+                <span class="label-small">Memo</span>
+                <span id="split-memo-time" class="mono">00:00.00</span>
+              </div>
+              <div>
+                <span class="label-small">Esecuzione</span>
+                <span id="split-exec-time" class="mono">00:00.00</span>
+              </div>
+            </div>
+            <p id="timer-instruction" class="timer-hint">Tocca il riquadro per avviare la fase Memo</p>
+          </div>
+
+          <div class="action-row">
+            <button id="btn-timer-reset" class="btn-secondary">Reset</button>
+            <button id="btn-timer-save" class="btn-primary" disabled>Salva Solve</button>
+          </div>
+        </div>
+
+        <!-- Statistiche Rapide -->
+        <div class="stats-row">
+          <div class="stat-box">
+            <span class="label-small">Solve Totali</span>
+            <strong id="stat-total-solves" class="mono">0</strong>
+          </div>
+          <div class="stat-box">
+            <span class="label-small">Miglior Totale</span>
+            <strong id="stat-best-time" class="mono">—</strong>
+          </div>
+          <div class="stat-box">
+            <span class="label-small">Media Memo</span>
+            <strong id="stat-avg-memo" class="mono">—</strong>
+          </div>
+        </div>
+
+        <!-- Storico Sessioni & Frasi Salvate -->
+        <div class="card">
+          <div class="card-header-row">
+            <h2>Storico Sessioni & Frasi</h2>
+            <button id="btn-clear-history" class="link-btn danger-text">Svuota</button>
+          </div>
+          <div id="history-list" class="history-list"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation Bar con Safe Area Bottom -->
+    <nav class="bottom-nav" aria-label="Navigazione principale">
+      <button id="nav-generator" class="nav-item active" data-target="tab-generator">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
+        </svg>
+        <span>Generatore</span>
+      </button>
+
+      <button id="nav-wiki" class="nav-item" data-target="tab-wiki">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+        </svg>
+        <span>Wiki & Liste</span>
+      </button>
+
+      <button id="nav-trainer" class="nav-item" data-target="tab-trainer">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="13" r="8"/>
+          <path d="M12 9v4l2.5 2.5M9 2h6"/>
+        </svg>
+        <span>Timer BLD</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Modal Modifica Setup / Anti-setup Singola Lettera -->
+  <div id="edit-letter-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="card-header-row">
+        <h3 id="modal-letter-title">Modifica Lettera</h3>
+        <button id="btn-close-modal" class="icon-btn">✕</button>
+      </div>
+      <p id="modal-letter-desc" class="helper-text"></p>
+      <label class="field-label">
+        <span>Setup</span>
+        <input type="text" id="modal-setup-input" class="text-input mono" placeholder="Es. B2 D B2 oppure —" />
+      </label>
+      <label class="field-label">
+        <span>Anti-setup</span>
+        <input type="text" id="modal-antisetup-input" class="text-input mono" placeholder="Es. B2 D' B2 oppure —" />
+      </label>
+      <div class="action-row">
+        <button id="btn-cancel-modal" class="btn-secondary">Annulla</button>
+        <button id="btn-save-modal" class="btn-primary">Salva Modifiche</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

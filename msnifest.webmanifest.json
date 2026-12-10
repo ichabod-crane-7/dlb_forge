@@ -1,0 +1,20 @@
+{
+  "name": "BLD Forge — 3x3 Blindfolded Trainer",
+  "short_name": "BLD Forge",
+  "description": "Generatore mnemonico deterministico, Wiki Setup/Anti-setup e Timer BLD offline per cubo di Rubik 3x3.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0e1015",
+  "theme_color": "#0e1015",
+  "categories": ["utilities", "education", "games"],
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%23161922'/%3E%3Cg transform='translate(96,96)'%3E%3Crect x='0' y='0' width='96' height='96' rx='18' fill='%23e2e8f0'/%3E%3Crect x='112' y='0' width='96' height='96' rx='18' fill='%233b82f6'/%3E%3Crect x='224' y='0' width='96' height='96' rx='18' fill='%23f97316'/%3E%3Crect x='0' y='112' width='96' height='96' rx='18' fill='%2322c55e'/%3E%3Crect x='112' y='112' width='96' height='96' rx='18' fill='%236366f1'/%3E%3Crect x='224' y='112' width='96' height='96' rx='18' fill='%23ef4444'/%3E%3Crect x='0' y='224' width='96' height='96' rx='18' fill='%23eab308'/%3E%3Crect x='112' y='224' width='96' height='96' rx='18' fill='%23e2e8f0'/%3E%3Crect x='224' y='224' width='96' height='96' rx='18' fill='%233b82f6'/%3E%3C/g%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
