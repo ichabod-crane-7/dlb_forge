@@ -1,8 +1,10 @@
-const CACHE_NAME = 'bld-forge-v1.0.0';
+const CACHE_NAME = 'bld-forge-v1.0.1';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './manifest.webmanifest',
+  './icons/icon-180.png',
+  './icons/icon-512.png',
   './css/styles.css',
   './js/app.js',
   './js/data.js',
