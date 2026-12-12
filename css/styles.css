@@ -899,3 +899,94 @@ button {
   font-size: 13px;
   color: var(--text-secondary);
 }
+/* ==================== AZIONI SEQUENZA COLORI ==================== */
+.queue-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.btn-compact {
+  padding: 6px 10px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+
+/* ==================== CUBO 3D TRACKER ==================== */
+.cube3d-stage {
+  height: 225px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 760px;
+  background: radial-gradient(circle at center, rgba(99, 102, 241, 0.08), rgba(10, 12, 18, 0.95));
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  touch-action: none;
+  cursor: grab;
+  overflow: hidden;
+}
+
+.cube3d-stage:active {
+  cursor: grabbing;
+}
+
+.cube3d {
+  --size: 126px;
+  --half: 63px;
+  width: var(--size);
+  height: var(--size);
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.08s linear;
+}
+
+.cube3d-face {
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 3px;
+  padding: 3px;
+  background: #090b10;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  backface-visibility: hidden;
+}
+
+.face-F { transform: translateZ(var(--half)); }
+.face-B { transform: rotateY(180deg) translateZ(var(--half)); }
+.face-R { transform: rotateY(90deg) translateZ(var(--half)); }
+.face-L { transform: rotateY(-90deg) translateZ(var(--half)); }
+.face-U { transform: rotateX(90deg) translateZ(var(--half)); }
+.face-D { transform: rotateX(-90deg) translateZ(var(--half)); }
+
+.cube3d-cell {
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.cube3d-cell.unlit {
+  background-color: #141720;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  color: rgba(148, 163, 184, 0.35);
+}
+
+.cube3d-cell.lit {
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  transform: scale(1.03);
+}
+
+.cube3d-toolbar {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
