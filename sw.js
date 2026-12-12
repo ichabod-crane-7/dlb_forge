@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bld-forge-v1.0.1';
+const CACHE_NAME = 'bld-forge-v1.0.2';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const ASSETS_TO_CACHE = [
   './icons/icon-512.png',
   './css/styles.css',
   './js/app.js',
+  './js/cube3d.js',
   './js/data.js',
   './js/storage.js',
   './js/engine.js',

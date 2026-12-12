@@ -16,7 +16,6 @@
   <meta name="apple-mobile-web-app-title" content="BLD Forge" />
   <meta name="format-detection" content="telephone=no" />
 
-  <!-- Apple Touch Icon SVG inline data URI -->
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
 
   <link rel="stylesheet" href="./css/styles.css" />
@@ -43,7 +42,7 @@
       </div>
     </header>
 
-    <!-- Banner Installazione iOS (richiamabile / chiudibile) -->
+    <!-- Banner Installazione iOS -->
     <div id="ios-install-banner" class="ios-banner hidden" role="region" aria-label="Installa PWA su iPhone">
       <div class="ios-banner-content">
         <strong>Installa BLD Forge su iPhone</strong>
@@ -60,7 +59,7 @@
     <main class="main-content">
       <!-- ==================== TAB 1: GENERATORE & IMPOSTAZIONI ==================== -->
       <section id="tab-generator" class="tab-view active" aria-labelledby="nav-generator">
-        <!-- Selettore Modalità Input -->
+        <!-- 1. Input Sequenza BLD -->
         <div class="card">
           <div class="card-header-row">
             <h2>Input Sequenza BLD</h2>
@@ -141,13 +140,41 @@
             </div>
 
             <div class="resolved-queue-box">
-              <span class="label-small">Sequenza costruita:</span>
-              <div id="color-built-sequence" class="mono sequence-preview">—</div>
+              <div>
+                <span class="label-small">Sequenza costruita:</span>
+                <div id="color-built-sequence" class="mono sequence-preview">—</div>
+              </div>
+              <div class="queue-actions">
+                <button type="button" id="btn-undo-color-letter" class="btn-secondary btn-compact">Annulla</button>
+                <button type="button" id="btn-clear-color-sequence" class="btn-secondary btn-compact">Pulisci</button>
+              </div>
             </div>
           </div>
         </div>
 
-        <!-- Output Mnemonico Deterministico -->
+        <!-- 2. Cubo 3D Interattivo (Tracker Visivo Pezzi Memorizzati) -->
+        <div class="card">
+          <div class="card-header-row">
+            <h2>Cubo 3D — Mappa Pezzi</h2>
+            <span id="cube-lit-counter" class="badge-pill">0 / 24 illuminati</span>
+          </div>
+          <p class="helper-text" style="margin-top:0; margin-bottom:10px;">
+            Trascina per ruotare il cubo. I pezzi inseriti o risolti si illuminano e restano accesi per evitare dimenticanze.
+          </p>
+
+          <div class="cube3d-stage" id="cube3d-stage" title="Trascina per ruotare il cubo 3D">
+            <div class="cube3d" id="cube3d-object"></div>
+          </div>
+
+          <div class="cube3d-toolbar">
+            <button type="button" class="btn-secondary btn-compact" data-cube-view="front">Fronte (F)</button>
+            <button type="button" class="btn-secondary btn-compact" data-cube-view="top">Alto (U)</button>
+            <button type="button" class="btn-secondary btn-compact" data-cube-view="back">Retro (B)</button>
+            <button type="button" class="btn-secondary btn-compact" data-cube-view="reset">Reset Vista</button>
+          </div>
+        </div>
+
+        <!-- 3. Output Mnemonico Deterministico -->
         <div class="card">
           <div class="card-header-row">
             <h2>Frase Mnemonica Deterministica</h2>
@@ -161,7 +188,7 @@
           <div id="mnemonic-breakdown" class="breakdown-list"></div>
         </div>
 
-        <!-- Impostazioni Generatore & Dizionario Personalizzato -->
+        <!-- 4. Impostazioni Generatore & Dizionario Personalizzato -->
         <div class="card">
           <div class="card-header-row">
             <h2>Impostazioni & Dizionario</h2>
@@ -206,7 +233,6 @@
             </label>
           </div>
 
-          <!-- Editor Dizionario Deterministico (Collassabile) -->
           <div id="dictionary-editor-panel" class="dict-editor hidden">
             <hr class="divider" />
             <h3>Assegna Parola a Coppia o Lettera</h3>
@@ -225,7 +251,6 @@
 
       <!-- ==================== TAB 2: WIKI SETUP & LISTE PERSONALIZZATE ==================== -->
       <section id="tab-wiki" class="tab-view" aria-labelledby="nav-wiki">
-        <!-- Selettore Profilo Wiki -->
         <div class="card">
           <div class="card-header-row">
             <h2>Profilo Setup & Permutazioni</h2>
@@ -238,7 +263,6 @@
             <button id="btn-delete-profile" class="btn-danger hidden" title="Elimina lista">Elimina</button>
           </div>
 
-          <!-- Algoritmo di Permutazione Attivo -->
           <div class="jperm-box">
             <div class="jperm-header">
               <span class="label-small">Algoritmo di Permutazione (J-perm)</span>
@@ -252,13 +276,11 @@
           </div>
         </div>
 
-        <!-- Legenda Colori & Facce -->
         <details class="card accordion-card">
           <summary class="accordion-summary">Riferimento Facce & Ghiere 3x3</summary>
           <div id="faces-reference-grid" class="faces-grid"></div>
         </details>
 
-        <!-- Filtri Wiki -->
         <div class="card compact-card">
           <div class="wiki-toolbar">
             <div class="segmented-control">
@@ -274,7 +296,6 @@
           </div>
         </div>
 
-        <!-- Lista Card Lettere Wiki -->
         <div id="wiki-items-container" class="wiki-list"></div>
       </section>
 
@@ -286,7 +307,6 @@
             <span id="timer-phase-badge" class="badge-pill">Pronto</span>
           </div>
 
-          <!-- Scramble 3x3 -->
           <div class="scramble-box">
             <div class="scramble-header">
               <span class="label-small">Scramble 3x3</span>
@@ -295,7 +315,6 @@
             <div id="scramble-text" class="mono scramble-moves"></div>
           </div>
 
-          <!-- Display Tempo -->
           <div id="timer-tap-zone" class="timer-display-zone" role="button" tabindex="0">
             <div id="main-timer-clock" class="timer-clock mono">00:00.00</div>
             <div class="timer-sub-splits">
@@ -317,7 +336,6 @@
           </div>
         </div>
 
-        <!-- Statistiche Rapide -->
         <div class="stats-row">
           <div class="stat-box">
             <span class="label-small">Solve Totali</span>
@@ -333,7 +351,6 @@
           </div>
         </div>
 
-        <!-- Storico Sessioni & Frasi Salvate -->
         <div class="card">
           <div class="card-header-row">
             <h2>Storico Sessioni & Frasi</h2>
