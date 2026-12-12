@@ -1,0 +1,232 @@
+const STICKER_COLORS = {
+  bianco: '#f8fafc',
+  blu: '#3b82f6',
+  arancione: '#f97316',
+  verde: '#22c55e',
+  rosso: '#ef4444',
+  giallo: '#eab308'
+};
+
+// Mappa lettera + tipo pezzo ('corners' | 'edges') -> { face, r, c } sulla griglia 3x3 di ogni faccia
+const LETTER_COORDS = {
+  corners: {
+    A: { face: 'U', r: 0, c: 0 },
+    B: { face: 'U', r: 0, c: 2 },
+    C: { face: 'U', r: 2, c: 2 },
+    D: { face: 'U', r: 2, c: 0 },
+
+    E: { face: 'L', r: 0, c: 0 },
+    F: { face: 'L', r: 0, c: 2 },
+    G: { face: 'L', r: 2, c: 2 },
+    H: { face: 'L', r: 2, c: 0 },
+
+    I: { face: 'F', r: 0, c: 0 },
+    J: { face: 'F', r: 0, c: 2 },
+    K: { face: 'F', r: 2, c: 2 },
+    L: { face: 'F', r: 2, c: 0 },
+
+    M: { face: 'R', r: 0, c: 0 },
+    N: { face: 'R', r: 0, c: 2 },
+    O: { face: 'R', r: 2, c: 2 },
+    P: { face: 'R', r: 2, c: 0 },
+
+    Q: { face: 'B', r: 0, c: 0 },
+    R: { face: 'B', r: 0, c: 2 },
+    S: { face: 'B', r: 2, c: 2 },
+    T: { face: 'B', r: 2, c: 0 },
+
+    U: { face: 'D', r: 0, c: 0 },
+    V: { face: 'D', r: 0, c: 2 },
+    Z: { face: 'D', r: 2, c: 2 },
+    X: { face: 'D', r: 2, c: 0 }
+  },
+  edges: {
+    A: { face: 'U', r: 0, c: 1 },
+    B: { face: 'U', r: 1, c: 2 },
+    C: { face: 'U', r: 2, c: 1 },
+    D: { face: 'U', r: 1, c: 0 },
+
+    E: { face: 'L', r: 0, c: 1 },
+    F: { face: 'L', r: 1, c: 2 },
+    G: { face: 'L', r: 2, c: 1 },
+    H: { face: 'L', r: 1, c: 0 },
+
+    I: { face: 'F', r: 0, c: 1 },
+    J: { face: 'F', r: 1, c: 2 },
+    K: { face: 'F', r: 2, c: 1 },
+    L: { face: 'F', r: 1, c: 0 },
+
+    M: { face: 'R', r: 0, c: 1 },
+    N: { face: 'R', r: 1, c: 2 },
+    O: { face: 'R', r: 2, c: 1 },
+    P: { face: 'R', r: 1, c: 0 },
+
+    Q: { face: 'B', r: 0, c: 1 },
+    R: { face: 'B', r: 1, c: 2 },
+    S: { face: 'B', r: 2, c: 1 },
+    T: { face: 'B', r: 1, c: 0 },
+
+    U: { face: 'D', r: 0, c: 1 },
+    V: { face: 'D', r: 1, c: 2 },
+    Z: { face: 'D', r: 2, c: 1 },
+    X: { face: 'D', r: 1, c: 0 }
+  }
+};
+
+export class Cube3DTracker {
+  constructor(stageEl, cubeEl, counterEl) {
+    this.stageEl = stageEl;
+    this.cubeEl = cubeEl;
+    this.counterEl = counterEl;
+
+    this.rotX = -24;
+    this.rotY = 34;
+    this.dragging = false;
+    this.lastX = 0;
+    this.lastY = 0;
+
+    this.cells = new Map(); // chiave `${face}-${r}-${c}` -> elemento DOM
+    this.buildFaces();
+    this.bindRotation();
+    this.applyTransform();
+  }
+
+  buildFaces() {
+    const faces = ['U', 'R', 'F', 'D', 'L', 'B'];
+    this.cubeEl.innerHTML = '';
+
+    for (const face of faces) {
+      const faceDiv = document.createElement('div');
+      faceDiv.className = `cube3d-face face-${face}`;
+
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) {
+          const cell = document.createElement('div');
+          cell.className = 'cube3d-cell unlit';
+          cell.dataset.coord = `${face}-${r}-${c}`;
+
+          if (r === 1 && c === 1) {
+            cell.classList.add('center-cell');
+            cell.textContent = face;
+          }
+
+          faceDiv.appendChild(cell);
+          this.cells.set(`${face}-${r}-${c}`, cell);
+        }
+      }
+
+      this.cubeEl.appendChild(faceDiv);
+    }
+  }
+
+  applyTransform() {
+    this.cubeEl.style.transform = `rotateX(${this.rotX}deg) rotateY(${this.rotY}deg)`;
+  }
+
+  setView(preset) {
+    if (preset === 'front') {
+      this.rotX = -12;
+      this.rotY = 0;
+    } else if (preset === 'top') {
+      this.rotX = -82;
+      this.rotY = 0;
+    } else if (preset === 'back') {
+      this.rotX = -12;
+      this.rotY = 180;
+    } else {
+      this.rotX = -24;
+      this.rotY = 34;
+    }
+    this.applyTransform();
+  }
+
+  bindRotation() {
+    const onPointerDown = (e) => {
+      this.dragging = true;
+      this.lastX = e.clientX;
+      this.lastY = e.clientY;
+      this.stageEl.setPointerCapture(e.pointerId);
+    };
+
+    const onPointerMove = (e) => {
+      if (!this.dragging) return;
+      const dx = e.clientX - this.lastX;
+      const dy = e.clientY - this.lastY;
+      this.lastX = e.clientX;
+      this.lastY = e.clientY;
+
+      this.rotY += dx * 0.65;
+      this.rotX -= dy * 0.65;
+      this.rotX = Math.max(-88, Math.min(88, this.rotX));
+      this.applyTransform();
+    };
+
+    const onPointerUp = (e) => {
+      if (!this.dragging) return;
+      this.dragging = false;
+      if (this.stageEl.hasPointerCapture(e.pointerId)) {
+        this.stageEl.releasePointerCapture(e.pointerId);
+      }
+    };
+
+    this.stageEl.addEventListener('pointerdown', onPointerDown);
+    this.stageEl.addEventListener('pointermove', onPointerMove);
+    this.stageEl.addEventListener('pointerup', onPointerUp);
+    this.stageEl.addEventListener('pointercancel', onPointerUp);
+  }
+
+  /**
+   * Aggiorna le celle illuminate del cubo 3D in base alle lettere attive.
+   * Tutte le altre facce restano nere/spente.
+   */
+  syncLetters(letters, pieceType, profile) {
+    // Spegne tutte le celle
+    for (const cell of this.cells.values()) {
+      cell.classList.remove('lit');
+      cell.classList.add('unlit');
+      cell.style.backgroundColor = '';
+      cell.style.color = '';
+      cell.style.boxShadow = '';
+    }
+
+    const dataset = pieceType === 'corners' ? profile.corners : profile.edges;
+    const pieceByLetter = new Map(dataset.map((item) => [item.letter, item]));
+    const coordTable = LETTER_COORDS[pieceType] || LETTER_COORDS.corners;
+
+    const litLetters = new Set();
+
+    for (const raw of letters) {
+      const ch = String(raw || '').toUpperCase();
+      const coord = coordTable[ch];
+      const piece = pieceByLetter.get(ch);
+      if (!coord || !piece) continue;
+
+      const cell = this.cells.get(`${coord.face}-${coord.r}-${coord.c}`);
+      if (!cell) continue;
+
+      const mainColorName = piece.colors[0];
+      const hex = STICKER_COLORS[mainColorName] || '#818cf8';
+
+      cell.classList.remove('unlit');
+      cell.classList.add('lit');
+      cell.style.backgroundColor = hex;
+      cell.style.color = mainColorName === 'bianco' || mainColorName === 'giallo' ? '#0f172a' : '#ffffff';
+      cell.style.boxShadow = `0 0 10px ${hex}88`;
+      cell.textContent = ch;
+      litLetters.add(ch);
+    }
+
+    // Ripristina etichette centri non illuminati
+    for (const [key, cell] of this.cells.entries()) {
+      if (cell.classList.contains('center-cell') && !cell.classList.contains('lit')) {
+        cell.textContent = key.split('-')[0];
+      } else if (!cell.classList.contains('lit') && !cell.classList.contains('center-cell')) {
+        cell.textContent = '';
+      }
+    }
+
+    if (this.counterEl) {
+      this.counterEl.textContent = `${litLetters.size} / 24 illuminati`;
+    }
+  }
+}

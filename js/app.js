@@ -2,6 +2,7 @@ import { CUBE_FACES } from './data.js';
 import { StorageManager } from './storage.js';
 import { resolvePieceFromColors, generateDeterministicMnemonic } from './engine.js';
 import { BldTimerController, generateScramble3x3, formatMs } from './timer.js';
+import { Cube3DTracker } from './cube3d.js';
 
 const store = new StorageManager();
 
@@ -12,6 +13,7 @@ let lastResolvedPiece = null;
 let colorBuiltLetters = [];
 let currentWikiType = 'corners';
 let editingModalContext = null;
+let cubeTracker = null;
 
 // ==================== SERVICE WORKER & IOS PWA HELPERS ====================
 function registerServiceWorker() {
@@ -44,7 +46,6 @@ function setupIosInstallGuide() {
     window.matchMedia('(display-mode: standalone)').matches ||
     window.navigator.standalone === true;
 
-  // Mostra automaticamente la prima volta su Safari iOS se non ancora installata
   if (isIos && !isStandalone && !localStorage.getItem('bld_ios_banner_dismissed')) {
     banner.classList.remove('hidden');
   }
@@ -90,6 +91,31 @@ function getCurrentSequenceString() {
   return colorBuiltLetters.join(' ');
 }
 
+function updateColorBuiltDisplay() {
+  const el = document.getElementById('color-built-sequence');
+  el.textContent = colorBuiltLetters.length > 0 ? colorBuiltLetters.join(' ') : '—';
+}
+
+function syncCube3DState(resultTokens = []) {
+  if (!cubeTracker) return;
+  const pieceType = getActivePieceType();
+  const profile = store.getActiveProfile();
+
+  const activeLetters = [];
+  for (const tok of resultTokens) {
+    for (const ch of tok.code) {
+      activeLetters.push(ch);
+    }
+  }
+
+  // Se in modalità colori c'è un pezzo appena risolto negli slot, lo illumina in anteprima
+  if (currentInputMode === 'colors' && lastResolvedPiece) {
+    activeLetters.push(lastResolvedPiece.letter);
+  }
+
+  cubeTracker.syncLetters(activeLetters, pieceType, profile);
+}
+
 function refreshMnemonicOutput() {
   const seq = getCurrentSequenceString();
   const pieceType = getActivePieceType();
@@ -100,6 +126,8 @@ function refreshMnemonicOutput() {
   const result = generateDeterministicMnemonic(seq, pieceType, profile, dict, settings);
   const box = document.getElementById('mnemonic-sentence-box');
   const breakdown = document.getElementById('mnemonic-breakdown');
+
+  syncCube3DState(result.tokens);
 
   if (!result.sentence) {
     box.textContent = 'Inserisci una sequenza di lettere per generare la frase deterministica.';
@@ -167,6 +195,7 @@ function renderColorSlots() {
     appendBtn.disabled = true;
     feedback.className = 'resolver-feedback';
     feedback.textContent = `Seleziona ancora ${maxSlots - selectedColors.length} colore/i.`;
+    refreshMnemonicOutput();
     return;
   }
 
@@ -185,6 +214,7 @@ function renderColorSlots() {
     feedback.className = 'resolver-feedback error';
     feedback.textContent = res.error;
   }
+  refreshMnemonicOutput();
 }
 
 function renderCustomDictionaryList() {
@@ -213,6 +243,17 @@ function renderCustomDictionaryList() {
 }
 
 function setupGeneratorTab() {
+  // Inizializza Cubo 3D
+  cubeTracker = new Cube3DTracker(
+    document.getElementById('cube3d-stage'),
+    document.getElementById('cube3d-object'),
+    document.getElementById('cube-lit-counter')
+  );
+
+  document.querySelectorAll('[data-cube-view]').forEach((btn) => {
+    btn.addEventListener('click', () => cubeTracker.setView(btn.dataset.cubeView));
+  });
+
   // Toggle Lettere vs Colori
   document.querySelectorAll('[data-input-mode]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -244,7 +285,6 @@ function setupGeneratorTab() {
     r.addEventListener('change', () => {
       selectedColors = [];
       renderColorSlots();
-      refreshMnemonicOutput();
     });
   });
 
@@ -268,8 +308,26 @@ function setupGeneratorTab() {
   document.getElementById('btn-append-resolved').addEventListener('click', () => {
     if (!lastResolvedPiece) return;
     colorBuiltLetters.push(lastResolvedPiece.letter);
-    document.getElementById('color-built-sequence').textContent = colorBuiltLetters.join(' ');
+    updateColorBuiltDisplay();
     selectedColors = [];
+    lastResolvedPiece = null;
+    renderColorSlots();
+    refreshMnemonicOutput();
+  });
+
+  // Annulla ultima lettera / Pulisci tutta la sequenza costruita a colori
+  document.getElementById('btn-undo-color-letter').addEventListener('click', () => {
+    if (colorBuiltLetters.length === 0) return;
+    colorBuiltLetters.pop();
+    updateColorBuiltDisplay();
+    refreshMnemonicOutput();
+  });
+
+  document.getElementById('btn-clear-color-sequence').addEventListener('click', () => {
+    colorBuiltLetters = [];
+    selectedColors = [];
+    lastResolvedPiece = null;
+    updateColorBuiltDisplay();
     renderColorSlots();
     refreshMnemonicOutput();
   });
@@ -339,6 +397,7 @@ function setupGeneratorTab() {
     refreshMnemonicOutput();
   });
 
+  updateColorBuiltDisplay();
   renderColorSlots();
   renderCustomDictionaryList();
 }
@@ -481,7 +540,6 @@ function setupWikiTab() {
     }
   });
 
-  // Modifica J-perm
   document.getElementById('btn-edit-jperm').addEventListener('click', () => {
     document.getElementById('jperm-edit-row').classList.toggle('hidden');
   });
@@ -493,7 +551,6 @@ function setupWikiTab() {
     renderWikiProfiles();
   });
 
-  // Switch Angoli / Spigoli
   document.querySelectorAll('[data-wiki-type]').forEach((btn) => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('[data-wiki-type]').forEach((b) => b.classList.remove('active'));
@@ -505,7 +562,6 @@ function setupWikiTab() {
 
   document.getElementById('wiki-search-input').addEventListener('input', renderWikiItems);
 
-  // Modal Setup/Anti-setup
   const closeModal = () => {
     document.getElementById('edit-letter-modal').classList.add('hidden');
     editingModalContext = null;
@@ -534,7 +590,6 @@ function renderHistory() {
   const history = store.getHistory();
   const listEl = document.getElementById('history-list');
 
-  // Calcolo statistiche solve timer
   const timedSolves = history.filter((h) => h.type === 'Solve');
   document.getElementById('stat-total-solves').textContent = timedSolves.length;
 
