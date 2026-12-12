@@ -2,7 +2,11 @@ import { CUBE_FACES } from './data.js';
 import { StorageManager } from './storage.js';
 import { resolvePieceFromColors, generateDeterministicMnemonic } from './engine.js';
 import { BldTimerController, generateScramble3x3, formatMs } from './timer.js';
-import { Cube3DTracker } from './cube3d.js';
+import {
+  Cube3DTracker,
+  getSamePieceLetters,
+  getPieceColorSignature
+} from './cube3d.js';
 
 const store = new StorageManager();
 
@@ -14,6 +18,7 @@ let colorBuiltLetters = [];
 let currentWikiType = 'corners';
 let editingModalContext = null;
 let cubeTracker = null;
+let duplicatePieceNotice = '';
 
 // ==================== SERVICE WORKER & IOS PWA HELPERS ====================
 function registerServiceWorker() {
@@ -96,6 +101,70 @@ function updateColorBuiltDisplay() {
   el.textContent = colorBuiltLetters.length > 0 ? colorBuiltLetters.join(' ') : '—';
 }
 
+function setDuplicateNotice(msg = '') {
+  duplicatePieceNotice = msg;
+  let noticeEl = document.getElementById('duplicate-piece-notice');
+  if (!noticeEl) {
+    noticeEl = document.createElement('div');
+    noticeEl.id = 'duplicate-piece-notice';
+    noticeEl.className = 'resolver-feedback error';
+    noticeEl.style.marginTop = '8px';
+    const genCard = document.querySelector('#tab-generator .card');
+    genCard.appendChild(noticeEl);
+  }
+  if (duplicatePieceNotice) {
+    noticeEl.textContent = duplicatePieceNotice;
+    noticeEl.classList.remove('hidden');
+  } else {
+    noticeEl.classList.add('hidden');
+  }
+}
+
+/**
+ * Filtra una stringa di lettere rimuovendo eventuali lettere che appartengono
+ * a un pezzo fisico già presente nella sequenza, segnalando l'avviso.
+ */
+function sanitizeLettersAgainstVisitedPieces(rawText, pieceType, profile) {
+  const dataset = pieceType === 'corners' ? profile.corners : profile.edges;
+  const validSet = new Set(dataset.map((d) => d.letter));
+
+  const visitedSignatures = new Map(); // signature -> prima lettera inserita di quel pezzo
+  const accepted = [];
+  const blockedDetails = [];
+
+  const upper = rawText.toUpperCase();
+  for (const ch of upper) {
+    if (!/[A-Z]/.test(ch)) {
+      if (ch === ' ') accepted.push(' ');
+      continue;
+    }
+
+    if (!validSet.has(ch)) {
+      accepted.push(ch);
+      continue;
+    }
+
+    const piece = dataset.find((d) => d.letter === ch);
+    const sig = getPieceColorSignature(piece.colors);
+
+    if (visitedSignatures.has(sig)) {
+      const firstLetter = visitedSignatures.get(sig);
+      const allLetters = [...getSamePieceLetters(ch, pieceType, profile)].join('/');
+      blockedDetails.push(
+        `Lettera ${ch} bloccata: sei già passato su questo pezzo (${allLetters}) con la lettera ${firstLetter}.`
+      );
+    } else {
+      visitedSignatures.set(sig, ch);
+      accepted.push(ch);
+    }
+  }
+
+  return {
+    sanitizedText: accepted.join('').replace(/\s{2,}/g, ' ').trimStart(),
+    blockedNotice: blockedDetails[blockedDetails.length - 1] || ''
+  };
+}
+
 function syncCube3DState(resultTokens = []) {
   if (!cubeTracker) return;
   const pieceType = getActivePieceType();
@@ -108,7 +177,6 @@ function syncCube3DState(resultTokens = []) {
     }
   }
 
-  // Se in modalità colori c'è un pezzo appena risolto negli slot, lo illumina in anteprima
   if (currentInputMode === 'colors' && lastResolvedPiece) {
     activeLetters.push(lastResolvedPiece.letter);
   }
@@ -199,21 +267,45 @@ function renderColorSlots() {
     return;
   }
 
-  const res = resolvePieceFromColors(selectedColors, pieceType, store.getActiveProfile());
-  if (res.ok) {
-    lastResolvedPiece = res.piece;
-    appendBtn.disabled = false;
-    feedback.className = 'resolver-feedback valid';
-    feedback.innerHTML = `
-      Pezzo identificato: <strong>${res.piece.letter}</strong> (faccia ${res.piece.face}: ${res.piece.colorsLabel}) —
-      Setup: <code class="mono">${res.piece.setup}</code>
-    `;
-  } else {
+  const profile = store.getActiveProfile();
+  const res = resolvePieceFromColors(selectedColors, pieceType, profile);
+
+  if (!res.ok) {
     lastResolvedPiece = null;
     appendBtn.disabled = true;
     feedback.className = 'resolver-feedback error';
     feedback.textContent = res.error;
+    refreshMnemonicOutput();
+    return;
   }
+
+  // Controlla se questo pezzo fisico è già stato inserito nella sequenza a colori
+  const candidateSig = getPieceColorSignature(res.piece.colors);
+  const dataset = pieceType === 'corners' ? profile.corners : profile.edges;
+  const alreadyUsedLetter = colorBuiltLetters.find((existingLetter) => {
+    const existingPiece = dataset.find((d) => d.letter === existingLetter);
+    return existingPiece && getPieceColorSignature(existingPiece.colors) === candidateSig;
+  });
+
+  if (alreadyUsedLetter) {
+    lastResolvedPiece = null;
+    appendBtn.disabled = true;
+    feedback.className = 'resolver-feedback error';
+    feedback.textContent = `Sei già passato su questo pezzo (${res.piece.colorsLabel}) con la lettera "${alreadyUsedLetter}". Non puoi aggiungerlo di nuovo.`;
+    setDuplicateNotice(
+      `Pezzo già visitato: combinazione ${selectedColors.join('-')} bloccata (già inserito come ${alreadyUsedLetter}).`
+    );
+    refreshMnemonicOutput();
+    return;
+  }
+
+  lastResolvedPiece = res.piece;
+  appendBtn.disabled = false;
+  feedback.className = 'resolver-feedback valid';
+  feedback.innerHTML = `
+    Pezzo identificato: <strong>${res.piece.letter}</strong> (faccia ${res.piece.face}: ${res.piece.colorsLabel}) —
+    Setup: <code class="mono">${res.piece.setup}</code>
+  `;
   refreshMnemonicOutput();
 }
 
@@ -243,7 +335,6 @@ function renderCustomDictionaryList() {
 }
 
 function setupGeneratorTab() {
-  // Inizializza Cubo 3D
   cubeTracker = new Cube3DTracker(
     document.getElementById('cube3d-stage'),
     document.getElementById('cube3d-object'),
@@ -254,12 +345,12 @@ function setupGeneratorTab() {
     btn.addEventListener('click', () => cubeTracker.setView(btn.dataset.cubeView));
   });
 
-  // Toggle Lettere vs Colori
   document.querySelectorAll('[data-input-mode]').forEach((btn) => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('[data-input-mode]').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       currentInputMode = btn.dataset.inputMode;
+      setDuplicateNotice('');
 
       document.getElementById('mode-letters-panel').classList.toggle('hidden', currentInputMode !== 'letters');
       document.getElementById('mode-colors-panel').classList.toggle('hidden', currentInputMode !== 'colors');
@@ -267,29 +358,52 @@ function setupGeneratorTab() {
     });
   });
 
-  // Input lettere
+  // Input lettere con controllo pezzo già visitato
   const lettersInput = document.getElementById('letters-input');
-  lettersInput.addEventListener('input', refreshMnemonicOutput);
+  lettersInput.addEventListener('input', () => {
+    const pieceType = getActivePieceType();
+    const profile = store.getActiveProfile();
+    const { sanitizedText, blockedNotice } = sanitizeLettersAgainstVisitedPieces(
+      lettersInput.value,
+      pieceType,
+      profile
+    );
+
+    if (lettersInput.value !== sanitizedText) {
+      lettersInput.value = sanitizedText;
+    }
+    setDuplicateNotice(blockedNotice);
+    refreshMnemonicOutput();
+  });
 
   document.getElementById('btn-clear-letters').addEventListener('click', () => {
     lettersInput.value = '';
+    setDuplicateNotice('');
     refreshMnemonicOutput();
   });
 
   document.querySelectorAll('input[name="letterPieceType"]').forEach((r) => {
-    r.addEventListener('change', refreshMnemonicOutput);
+    r.addEventListener('change', () => {
+      setDuplicateNotice('');
+      refreshMnemonicOutput();
+    });
   });
 
   // Input colori
   document.querySelectorAll('input[name="colorPieceType"]').forEach((r) => {
     r.addEventListener('change', () => {
       selectedColors = [];
+      colorBuiltLetters = [];
+      lastResolvedPiece = null;
+      setDuplicateNotice('');
+      updateColorBuiltDisplay();
       renderColorSlots();
     });
   });
 
   document.querySelectorAll('.swatch-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
+      setDuplicateNotice('');
       const pieceType = document.querySelector('input[name="colorPieceType"]:checked').value;
       const maxSlots = pieceType === 'corners' ? 3 : 2;
       if (selectedColors.length >= maxSlots) {
@@ -302,12 +416,15 @@ function setupGeneratorTab() {
 
   document.getElementById('btn-reset-color-pick').addEventListener('click', () => {
     selectedColors = [];
+    lastResolvedPiece = null;
+    setDuplicateNotice('');
     renderColorSlots();
   });
 
   document.getElementById('btn-append-resolved').addEventListener('click', () => {
     if (!lastResolvedPiece) return;
     colorBuiltLetters.push(lastResolvedPiece.letter);
+    setDuplicateNotice('');
     updateColorBuiltDisplay();
     selectedColors = [];
     lastResolvedPiece = null;
@@ -315,10 +432,10 @@ function setupGeneratorTab() {
     refreshMnemonicOutput();
   });
 
-  // Annulla ultima lettera / Pulisci tutta la sequenza costruita a colori
   document.getElementById('btn-undo-color-letter').addEventListener('click', () => {
     if (colorBuiltLetters.length === 0) return;
     colorBuiltLetters.pop();
+    setDuplicateNotice('');
     updateColorBuiltDisplay();
     refreshMnemonicOutput();
   });
@@ -327,12 +444,12 @@ function setupGeneratorTab() {
     colorBuiltLetters = [];
     selectedColors = [];
     lastResolvedPiece = null;
+    setDuplicateNotice('');
     updateColorBuiltDisplay();
     renderColorSlots();
     refreshMnemonicOutput();
   });
 
-  // Salva frase nello storico
   document.getElementById('btn-save-to-history').addEventListener('click', () => {
     const seq = getCurrentSequenceString().trim();
     const sentence = document.getElementById('mnemonic-sentence-box').textContent;
@@ -346,7 +463,6 @@ function setupGeneratorTab() {
     alert('Sequenza e frase salvate nello storico!');
   });
 
-  // Impostazioni generatore
   const settings = store.getSettings();
   const groupingSel = document.getElementById('set-grouping');
   const formatSel = document.getElementById('set-sentence-format');
@@ -381,7 +497,6 @@ function setupGeneratorTab() {
     refreshMnemonicOutput();
   });
 
-  // Editor dizionario
   document.getElementById('btn-toggle-dict-editor').addEventListener('click', () => {
     document.getElementById('dictionary-editor-panel').classList.toggle('hidden');
   });
@@ -397,6 +512,7 @@ function setupGeneratorTab() {
     refreshMnemonicOutput();
   });
 
+  setDuplicateNotice('');
   updateColorBuiltDisplay();
   renderColorSlots();
   renderCustomDictionaryList();

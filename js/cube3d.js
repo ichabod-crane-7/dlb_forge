@@ -7,7 +7,7 @@ const STICKER_COLORS = {
   giallo: '#eab308'
 };
 
-// Mappa lettera + tipo pezzo ('corners' | 'edges') -> { face, r, c } sulla griglia 3x3 di ogni faccia
+// Coordinate di ogni lettera sulla griglia 3x3 di ciascuna faccia
 const LETTER_COORDS = {
   corners: {
     A: { face: 'U', r: 0, c: 0 },
@@ -73,6 +73,35 @@ const LETTER_COORDS = {
   }
 };
 
+/**
+ * Restituisce l'insieme di lettere che condividono lo stesso pezzo fisico (stesso set di colori)
+ * rispetto alla lettera indicata.
+ */
+export function getSamePieceLetters(letter, pieceType, profile) {
+  const ch = String(letter || '').toUpperCase();
+  const dataset = pieceType === 'corners' ? profile.corners : profile.edges;
+  const targetPiece = dataset.find((p) => p.letter === ch);
+  if (!targetPiece) return new Set([ch]);
+
+  const targetSortedKey = [...targetPiece.colors].sort().join('|');
+  const group = new Set();
+
+  for (const item of dataset) {
+    const itemSortedKey = [...item.colors].sort().join('|');
+    if (itemSortedKey === targetSortedKey) {
+      group.add(item.letter);
+    }
+  }
+  return group;
+}
+
+/**
+ * Restituisce la chiave canonica di un pezzo fisico dato un array di colori.
+ */
+export function getPieceColorSignature(colors) {
+  return [...colors].map((c) => c.trim().toLowerCase()).sort().join('|');
+}
+
 export class Cube3DTracker {
   constructor(stageEl, cubeEl, counterEl) {
     this.stageEl = stageEl;
@@ -85,7 +114,7 @@ export class Cube3DTracker {
     this.lastX = 0;
     this.lastY = 0;
 
-    this.cells = new Map(); // chiave `${face}-${r}-${c}` -> elemento DOM
+    this.cells = new Map();
     this.buildFaces();
     this.bindRotation();
     this.applyTransform();
@@ -176,11 +205,10 @@ export class Cube3DTracker {
   }
 
   /**
-   * Aggiorna le celle illuminate del cubo 3D in base alle lettere attive.
-   * Tutte le altre facce restano nere/spente.
+   * Illumina TUTTE le facce/sticker appartenenti ai pezzi fisici inseriti.
+   * Ogni sticker viene colorato con il proprio colore reale (es. bianco su U, blu su L, rosso su R).
    */
   syncLetters(letters, pieceType, profile) {
-    // Spegne tutte le celle
     for (const cell of this.cells.values()) {
       cell.classList.remove('lit');
       cell.classList.add('unlit');
@@ -190,33 +218,56 @@ export class Cube3DTracker {
     }
 
     const dataset = pieceType === 'corners' ? profile.corners : profile.edges;
-    const pieceByLetter = new Map(dataset.map((item) => [item.letter, item]));
     const coordTable = LETTER_COORDS[pieceType] || LETTER_COORDS.corners;
 
-    const litLetters = new Set();
+    // Mappa firma-colore -> { face: letter } per assegnare a ciascuno sticker il proprio colore reale
+    const signatureToFaceLetterMap = new Map();
+    for (const item of dataset) {
+      const sig = getPieceColorSignature(item.colors);
+      if (!signatureToFaceLetterMap.has(sig)) {
+        signatureToFaceLetterMap.set(sig, new Map());
+      }
+      signatureToFaceLetterMap.get(sig).set(item.face, item.letter);
+    }
+
+    const visitedPieceSignatures = new Set();
 
     for (const raw of letters) {
       const ch = String(raw || '').toUpperCase();
-      const coord = coordTable[ch];
-      const piece = pieceByLetter.get(ch);
-      if (!coord || !piece) continue;
+      const piece = dataset.find((p) => p.letter === ch);
+      if (!piece) continue;
 
-      const cell = this.cells.get(`${coord.face}-${coord.r}-${coord.c}`);
-      if (!cell) continue;
+      const sig = getPieceColorSignature(piece.colors);
+      visitedPieceSignatures.add(sig);
 
-      const mainColorName = piece.colors[0];
-      const hex = STICKER_COLORS[mainColorName] || '#818cf8';
+      const faceLetterMap = signatureToFaceLetterMap.get(sig);
+      if (!faceLetterMap) continue;
 
-      cell.classList.remove('unlit');
-      cell.classList.add('lit');
-      cell.style.backgroundColor = hex;
-      cell.style.color = mainColorName === 'bianco' || mainColorName === 'giallo' ? '#0f172a' : '#ffffff';
-      cell.style.boxShadow = `0 0 10px ${hex}88`;
-      cell.textContent = ch;
-      litLetters.add(ch);
+      // Illumina tutti gli sticker di questo pezzo fisico
+      for (const [faceCode, stickerLetter] of faceLetterMap.entries()) {
+        const coord = coordTable[stickerLetter];
+        const stickerPiece = dataset.find((p) => p.letter === stickerLetter);
+        if (!coord || !stickerPiece) continue;
+
+        const cell = this.cells.get(`${coord.face}-${coord.r}-${coord.c}`);
+        if (!cell) continue;
+
+        const stickerColorName = stickerPiece.colors[0];
+        const hex = STICKER_COLORS[stickerColorName] || '#818cf8';
+
+        cell.classList.remove('unlit');
+        cell.classList.add('lit');
+        cell.style.backgroundColor = hex;
+        cell.style.color =
+          stickerColorName === 'bianco' || stickerColorName === 'giallo'
+            ? '#0f172a'
+            : '#ffffff';
+        cell.style.boxShadow = `0 0 10px ${hex}88`;
+        cell.textContent = stickerLetter;
+      }
     }
 
-    // Ripristina etichette centri non illuminati
+    // Ripristina testi celle non illuminate
     for (const [key, cell] of this.cells.entries()) {
       if (cell.classList.contains('center-cell') && !cell.classList.contains('lit')) {
         cell.textContent = key.split('-')[0];
@@ -225,8 +276,9 @@ export class Cube3DTracker {
       }
     }
 
+    const totalPieces = pieceType === 'corners' ? 8 : 12;
     if (this.counterEl) {
-      this.counterEl.textContent = `${litLetters.size} / 24 illuminati`;
+      this.counterEl.textContent = `${visitedPieceSignatures.size} / ${totalPieces} pezzi`;
     }
   }
 }
