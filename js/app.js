@@ -10,11 +10,19 @@ import {
 
 const store = new StorageManager();
 
-// Stato UI volatile
+// Stato UI volatile — sequenze distinte per Angoli ('corners') e Spigoli ('edges')
 let currentInputMode = 'letters'; // 'letters' | 'colors'
+let letterSequencesByType = {
+  edges: '',
+  corners: ''
+};
+let colorSequencesByType = {
+  edges: [],
+  corners: []
+};
+
 let selectedColors = [];
 let lastResolvedPiece = null;
-let colorBuiltLetters = [];
 let currentWikiType = 'corners';
 let editingModalContext = null;
 let cubeTracker = null;
@@ -89,16 +97,23 @@ function getActivePieceType() {
   return document.querySelector('input[name="colorPieceType"]:checked').value;
 }
 
+function getActiveColorLetters() {
+  const pieceType = document.querySelector('input[name="colorPieceType"]:checked').value;
+  return colorSequencesByType[pieceType] || [];
+}
+
 function getCurrentSequenceString() {
+  const pieceType = getActivePieceType();
   if (currentInputMode === 'letters') {
-    return document.getElementById('letters-input').value;
+    return letterSequencesByType[pieceType] || '';
   }
-  return colorBuiltLetters.join(' ');
+  return (colorSequencesByType[pieceType] || []).join(' ');
 }
 
 function updateColorBuiltDisplay() {
+  const arr = getActiveColorLetters();
   const el = document.getElementById('color-built-sequence');
-  el.textContent = colorBuiltLetters.length > 0 ? colorBuiltLetters.join(' ') : '—';
+  el.textContent = arr.length > 0 ? arr.join(' ') : '—';
 }
 
 function setDuplicateNotice(msg = '') {
@@ -120,15 +135,11 @@ function setDuplicateNotice(msg = '') {
   }
 }
 
-/**
- * Filtra una stringa di lettere rimuovendo eventuali lettere che appartengono
- * a un pezzo fisico già presente nella sequenza, segnalando l'avviso.
- */
 function sanitizeLettersAgainstVisitedPieces(rawText, pieceType, profile) {
   const dataset = pieceType === 'corners' ? profile.corners : profile.edges;
   const validSet = new Set(dataset.map((d) => d.letter));
 
-  const visitedSignatures = new Map(); // signature -> prima lettera inserita di quel pezzo
+  const visitedSignatures = new Map();
   const accepted = [];
   const blockedDetails = [];
 
@@ -165,23 +176,38 @@ function sanitizeLettersAgainstVisitedPieces(rawText, pieceType, profile) {
   };
 }
 
-function syncCube3DState(resultTokens = []) {
+function extractAlphaLetters(str) {
+  return String(str || '')
+    .toUpperCase()
+    .replace(/[^A-Z]/g, '')
+    .split('');
+}
+
+function syncCube3DState() {
   if (!cubeTracker) return;
-  const pieceType = getActivePieceType();
   const profile = store.getActiveProfile();
 
-  const activeLetters = [];
-  for (const tok of resultTokens) {
-    for (const ch of tok.code) {
-      activeLetters.push(ch);
+  // Combina le lettere di Angoli e Spigoli (sia da Lettere sia da Colori Pezzo)
+  const cornerLetters = [
+    ...extractAlphaLetters(letterSequencesByType.corners),
+    ...colorSequencesByType.corners
+  ];
+  const edgeLetters = [
+    ...extractAlphaLetters(letterSequencesByType.edges),
+    ...colorSequencesByType.edges
+  ];
+
+  // Anteprima live se in modalità colori è appena stato risolto un pezzo valido
+  if (currentInputMode === 'colors' && lastResolvedPiece) {
+    const activeColorType = document.querySelector('input[name="colorPieceType"]:checked').value;
+    if (activeColorType === 'corners') {
+      cornerLetters.push(lastResolvedPiece.letter);
+    } else {
+      edgeLetters.push(lastResolvedPiece.letter);
     }
   }
 
-  if (currentInputMode === 'colors' && lastResolvedPiece) {
-    activeLetters.push(lastResolvedPiece.letter);
-  }
-
-  cubeTracker.syncLetters(activeLetters, pieceType, profile);
+  cubeTracker.syncCombinedPieces({ cornerLetters, edgeLetters }, profile);
 }
 
 function refreshMnemonicOutput() {
@@ -195,7 +221,7 @@ function refreshMnemonicOutput() {
   const box = document.getElementById('mnemonic-sentence-box');
   const breakdown = document.getElementById('mnemonic-breakdown');
 
-  syncCube3DState(result.tokens);
+  syncCube3DState();
 
   if (!result.sentence) {
     box.textContent = 'Inserisci una sequenza di lettere per generare la frase deterministica.';
@@ -279,10 +305,11 @@ function renderColorSlots() {
     return;
   }
 
-  // Controlla se questo pezzo fisico è già stato inserito nella sequenza a colori
   const candidateSig = getPieceColorSignature(res.piece.colors);
   const dataset = pieceType === 'corners' ? profile.corners : profile.edges;
-  const alreadyUsedLetter = colorBuiltLetters.find((existingLetter) => {
+  const currentSeqArr = colorSequencesByType[pieceType] || [];
+
+  const alreadyUsedLetter = currentSeqArr.find((existingLetter) => {
     const existingPiece = dataset.find((d) => d.letter === existingLetter);
     return existingPiece && getPieceColorSignature(existingPiece.colors) === candidateSig;
   });
@@ -293,7 +320,7 @@ function renderColorSlots() {
     feedback.className = 'resolver-feedback error';
     feedback.textContent = `Sei già passato su questo pezzo (${res.piece.colorsLabel}) con la lettera "${alreadyUsedLetter}". Non puoi aggiungerlo di nuovo.`;
     setDuplicateNotice(
-      `Pezzo già visitato: combinazione ${selectedColors.join('-')} bloccata (già inserito come ${alreadyUsedLetter}).`
+      `Pezzo già visitato (${pieceType === 'corners' ? 'Angoli' : 'Spigoli'}): combinazione ${selectedColors.join('-')} bloccata (già inserito come ${alreadyUsedLetter}).`
     );
     refreshMnemonicOutput();
     return;
@@ -350,18 +377,28 @@ function setupGeneratorTab() {
       document.querySelectorAll('[data-input-mode]').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       currentInputMode = btn.dataset.inputMode;
+      selectedColors = [];
+      lastResolvedPiece = null;
       setDuplicateNotice('');
 
       document.getElementById('mode-letters-panel').classList.toggle('hidden', currentInputMode !== 'letters');
       document.getElementById('mode-colors-panel').classList.toggle('hidden', currentInputMode !== 'colors');
+
+      if (currentInputMode === 'letters') {
+        const activeLetterType = document.querySelector('input[name="letterPieceType"]:checked').value;
+        document.getElementById('letters-input').value = letterSequencesByType[activeLetterType] || '';
+      } else {
+        updateColorBuiltDisplay();
+        renderColorSlots();
+      }
       refreshMnemonicOutput();
     });
   });
 
-  // Input lettere con controllo pezzo già visitato
+  // Modalità Lettere: sequenze separate e persistenti per Angoli e Spigoli
   const lettersInput = document.getElementById('letters-input');
   lettersInput.addEventListener('input', () => {
-    const pieceType = getActivePieceType();
+    const pieceType = document.querySelector('input[name="letterPieceType"]:checked').value;
     const profile = store.getActiveProfile();
     const { sanitizedText, blockedNotice } = sanitizeLettersAgainstVisitedPieces(
       lettersInput.value,
@@ -372,11 +409,14 @@ function setupGeneratorTab() {
     if (lettersInput.value !== sanitizedText) {
       lettersInput.value = sanitizedText;
     }
+    letterSequencesByType[pieceType] = sanitizedText;
     setDuplicateNotice(blockedNotice);
     refreshMnemonicOutput();
   });
 
   document.getElementById('btn-clear-letters').addEventListener('click', () => {
+    const pieceType = document.querySelector('input[name="letterPieceType"]:checked').value;
+    letterSequencesByType[pieceType] = '';
     lettersInput.value = '';
     setDuplicateNotice('');
     refreshMnemonicOutput();
@@ -384,16 +424,17 @@ function setupGeneratorTab() {
 
   document.querySelectorAll('input[name="letterPieceType"]').forEach((r) => {
     r.addEventListener('change', () => {
+      const nextType = document.querySelector('input[name="letterPieceType"]:checked').value;
+      lettersInput.value = letterSequencesByType[nextType] || '';
       setDuplicateNotice('');
       refreshMnemonicOutput();
     });
   });
 
-  // Input colori
+  // Modalità Colori: sequenze separate e persistenti per Angoli e Spigoli
   document.querySelectorAll('input[name="colorPieceType"]').forEach((r) => {
     r.addEventListener('change', () => {
       selectedColors = [];
-      colorBuiltLetters = [];
       lastResolvedPiece = null;
       setDuplicateNotice('');
       updateColorBuiltDisplay();
@@ -423,7 +464,8 @@ function setupGeneratorTab() {
 
   document.getElementById('btn-append-resolved').addEventListener('click', () => {
     if (!lastResolvedPiece) return;
-    colorBuiltLetters.push(lastResolvedPiece.letter);
+    const pieceType = document.querySelector('input[name="colorPieceType"]:checked').value;
+    colorSequencesByType[pieceType].push(lastResolvedPiece.letter);
     setDuplicateNotice('');
     updateColorBuiltDisplay();
     selectedColors = [];
@@ -433,15 +475,18 @@ function setupGeneratorTab() {
   });
 
   document.getElementById('btn-undo-color-letter').addEventListener('click', () => {
-    if (colorBuiltLetters.length === 0) return;
-    colorBuiltLetters.pop();
+    const pieceType = document.querySelector('input[name="colorPieceType"]:checked').value;
+    const arr = colorSequencesByType[pieceType];
+    if (!arr || arr.length === 0) return;
+    arr.pop();
     setDuplicateNotice('');
     updateColorBuiltDisplay();
     refreshMnemonicOutput();
   });
 
   document.getElementById('btn-clear-color-sequence').addEventListener('click', () => {
-    colorBuiltLetters = [];
+    const pieceType = document.querySelector('input[name="colorPieceType"]:checked').value;
+    colorSequencesByType[pieceType] = [];
     selectedColors = [];
     lastResolvedPiece = null;
     setDuplicateNotice('');

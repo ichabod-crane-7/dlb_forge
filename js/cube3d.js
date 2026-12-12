@@ -73,10 +73,6 @@ const LETTER_COORDS = {
   }
 };
 
-/**
- * Restituisce l'insieme di lettere che condividono lo stesso pezzo fisico (stesso set di colori)
- * rispetto alla lettera indicata.
- */
 export function getSamePieceLetters(letter, pieceType, profile) {
   const ch = String(letter || '').toUpperCase();
   const dataset = pieceType === 'corners' ? profile.corners : profile.edges;
@@ -95,9 +91,6 @@ export function getSamePieceLetters(letter, pieceType, profile) {
   return group;
 }
 
-/**
- * Restituisce la chiave canonica di un pezzo fisico dato un array di colori.
- */
 export function getPieceColorSignature(colors) {
   return [...colors].map((c) => c.trim().toLowerCase()).sort().join('|');
 }
@@ -205,10 +198,10 @@ export class Cube3DTracker {
   }
 
   /**
-   * Illumina TUTTE le facce/sticker appartenenti ai pezzi fisici inseriti.
-   * Ogni sticker viene colorato con il proprio colore reale (es. bianco su U, blu su L, rosso su R).
+   * Illumina TUTTE le facce/sticker appartenenti ai pezzi fisici inseriti
+   * sia per gli Angoli (max 8 pezzi) sia per gli Spigoli (max 12 pezzi).
    */
-  syncLetters(letters, pieceType, profile) {
+  syncCombinedPieces({ cornerLetters = [], edgeLetters = [] }, profile) {
     for (const cell of this.cells.values()) {
       cell.classList.remove('lit');
       cell.classList.add('unlit');
@@ -217,55 +210,59 @@ export class Cube3DTracker {
       cell.style.boxShadow = '';
     }
 
-    const dataset = pieceType === 'corners' ? profile.corners : profile.edges;
-    const coordTable = LETTER_COORDS[pieceType] || LETTER_COORDS.corners;
+    const visitedCorners = new Set();
+    const visitedEdges = new Set();
 
-    // Mappa firma-colore -> { face: letter } per assegnare a ciascuno sticker il proprio colore reale
-    const signatureToFaceLetterMap = new Map();
-    for (const item of dataset) {
-      const sig = getPieceColorSignature(item.colors);
-      if (!signatureToFaceLetterMap.has(sig)) {
-        signatureToFaceLetterMap.set(sig, new Map());
+    const illuminateType = (letters, pieceType, visitedSet) => {
+      const dataset = pieceType === 'corners' ? profile.corners : profile.edges;
+      const coordTable = LETTER_COORDS[pieceType];
+
+      const signatureToFaceLetterMap = new Map();
+      for (const item of dataset) {
+        const sig = getPieceColorSignature(item.colors);
+        if (!signatureToFaceLetterMap.has(sig)) {
+          signatureToFaceLetterMap.set(sig, new Map());
+        }
+        signatureToFaceLetterMap.get(sig).set(item.face, item.letter);
       }
-      signatureToFaceLetterMap.get(sig).set(item.face, item.letter);
-    }
 
-    const visitedPieceSignatures = new Set();
+      for (const raw of letters) {
+        const ch = String(raw || '').toUpperCase();
+        const piece = dataset.find((p) => p.letter === ch);
+        if (!piece) continue;
 
-    for (const raw of letters) {
-      const ch = String(raw || '').toUpperCase();
-      const piece = dataset.find((p) => p.letter === ch);
-      if (!piece) continue;
+        const sig = getPieceColorSignature(piece.colors);
+        visitedSet.add(sig);
 
-      const sig = getPieceColorSignature(piece.colors);
-      visitedPieceSignatures.add(sig);
+        const faceLetterMap = signatureToFaceLetterMap.get(sig);
+        if (!faceLetterMap) continue;
 
-      const faceLetterMap = signatureToFaceLetterMap.get(sig);
-      if (!faceLetterMap) continue;
+        for (const [, stickerLetter] of faceLetterMap.entries()) {
+          const coord = coordTable[stickerLetter];
+          const stickerPiece = dataset.find((p) => p.letter === stickerLetter);
+          if (!coord || !stickerPiece) continue;
 
-      // Illumina tutti gli sticker di questo pezzo fisico
-      for (const [faceCode, stickerLetter] of faceLetterMap.entries()) {
-        const coord = coordTable[stickerLetter];
-        const stickerPiece = dataset.find((p) => p.letter === stickerLetter);
-        if (!coord || !stickerPiece) continue;
+          const cell = this.cells.get(`${coord.face}-${coord.r}-${coord.c}`);
+          if (!cell) continue;
 
-        const cell = this.cells.get(`${coord.face}-${coord.r}-${coord.c}`);
-        if (!cell) continue;
+          const stickerColorName = stickerPiece.colors[0];
+          const hex = STICKER_COLORS[stickerColorName] || '#818cf8';
 
-        const stickerColorName = stickerPiece.colors[0];
-        const hex = STICKER_COLORS[stickerColorName] || '#818cf8';
-
-        cell.classList.remove('unlit');
-        cell.classList.add('lit');
-        cell.style.backgroundColor = hex;
-        cell.style.color =
-          stickerColorName === 'bianco' || stickerColorName === 'giallo'
-            ? '#0f172a'
-            : '#ffffff';
-        cell.style.boxShadow = `0 0 10px ${hex}88`;
-        cell.textContent = stickerLetter;
+          cell.classList.remove('unlit');
+          cell.classList.add('lit');
+          cell.style.backgroundColor = hex;
+          cell.style.color =
+            stickerColorName === 'bianco' || stickerColorName === 'giallo'
+              ? '#0f172a'
+              : '#ffffff';
+          cell.style.boxShadow = `0 0 10px ${hex}88`;
+          cell.textContent = stickerLetter;
+        }
       }
-    }
+    };
+
+    illuminateType(cornerLetters, 'corners', visitedCorners);
+    illuminateType(edgeLetters, 'edges', visitedEdges);
 
     // Ripristina testi celle non illuminate
     for (const [key, cell] of this.cells.entries()) {
@@ -276,9 +273,9 @@ export class Cube3DTracker {
       }
     }
 
-    const totalPieces = pieceType === 'corners' ? 8 : 12;
+    const totalLit = visitedCorners.size + visitedEdges.size;
     if (this.counterEl) {
-      this.counterEl.textContent = `${visitedPieceSignatures.size} / ${totalPieces} pezzi`;
+      this.counterEl.textContent = `${totalLit} / 20 pezzi (A:${visitedCorners.size}/8 • S:${visitedEdges.size}/12)`;
     }
   }
 }
