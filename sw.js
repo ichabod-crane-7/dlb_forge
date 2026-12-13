@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bld-forge-v1.0.6';
+const CACHE_NAME = 'bld-forge-v1.0.7';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
