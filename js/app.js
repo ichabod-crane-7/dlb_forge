@@ -7,6 +7,11 @@ import {
   getSamePieceLetters,
   getPieceColorSignature
 } from './cube3d.js';
+import {
+  resolvePieceFromColors,
+  generateDeterministicMnemonic,
+  generateContextualMnemonic
+} from './engine.js';
 
 const store = new StorageManager();
 
@@ -217,7 +222,10 @@ function refreshMnemonicOutput() {
   const dict = store.getDictionary();
   const settings = store.getSettings();
 
-  const result = generateDeterministicMnemonic(seq, pieceType, profile, dict, settings);
+  const result =
+  phraseMode === 'contextual'
+    ? generateContextualMnemonic(seq, pieceType, profile, dict, settings)
+    : generateDeterministicMnemonic(seq, pieceType, profile, dict, settings);
   const box = document.getElementById('mnemonic-sentence-box');
   const breakdown = document.getElementById('mnemonic-breakdown');
 
@@ -565,6 +573,15 @@ function setupGeneratorTab() {
   sepSel.value = settings.separator;
   showLettersChk.checked = settings.showLetters;
   showSetupsChk.checked = settings.showSetups;
+
+  const phraseModeSel = document.getElementById('set-phrase-mode');
+if (phraseModeSel) {
+  phraseModeSel.value = phraseMode;
+  phraseModeSel.addEventListener('change', () => {
+    phraseMode = phraseModeSel.value;
+    refreshMnemonicOutput();
+  });
+}
 
   groupingSel.addEventListener('change', () => {
     store.updateSettings({ grouping: groupingSel.value });
