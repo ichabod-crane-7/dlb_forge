@@ -82,9 +82,9 @@ export const DEFAULT_EDGES = [
   { letter: 'T', face: 'B', colorsLabel: 'rosso-verde', colors: ['rosso', 'verde'], setup: 'B M', antiSetup: "M' B'" },
 
   { letter: 'U', face: 'D', colorsLabel: 'giallo-arancione', colors: ['giallo', 'arancione'], setup: 'D2 M2', antiSetup: 'M2 D2' },
-  { letter: 'V', face: 'D', colorsLabel: 'giallo-blu', colors: ['giallo', 'blu'], setup: "D' M2", antiSetup: 'M2 D' },
+  { letter: 'V', face: 'D', colorsLabel: 'giallo-verde', colors: ['giallo', 'verde'], setup: "D' M2", antiSetup: 'M2 D' },
   { letter: 'Z', face: 'D', colorsLabel: 'giallo-rosso', colors: ['giallo', 'rosso'], setup: 'M2', antiSetup: 'M2' },
-  { letter: 'X', face: 'D', colorsLabel: 'giallo-verde', colors: ['giallo', 'verde'], setup: "D M2", antiSetup: "M2 D'" }
+  { letter: 'X', face: 'D', colorsLabel: 'giallo-blu', colors: ['giallo', 'blu'], setup: "D M2", antiSetup: "M2 D'" }
 ];
 
 // Dizionario base deterministico di esempio (completamente sovrascrivibile dall'utente)
