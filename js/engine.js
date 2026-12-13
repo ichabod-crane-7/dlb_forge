@@ -181,6 +181,7 @@ export function generateDeterministicMnemonic(rawInput, pieceType, profile, dict
     invalidLetters
   };
 }
+
 function normalizeForMatch(word) {
   return String(word || '')
     .trim()
@@ -198,58 +199,96 @@ function hashString(str) {
   return h >>> 0;
 }
 
-/**
- * Cerca nel dizionario/pool tutte le parole compatibili con una lettera o coppia,
- * variando la scelta in base all'indice del token e alle lettere circostanti.
- */
-function sanitizeSingleWord(entry) {
-  const withoutPipe = String(entry || '').split('|')[0].trim();
-  const candidates = withoutPipe
-    .split('/')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return candidates.length > 0 ? candidates : [withoutPipe].filter(Boolean);
+function getExpectedRoleForPosition(index) {
+  const pattern = ['sogg', 'verbo', 'agg', 'ogg'];
+  return pattern[index % pattern.length];
 }
 
-function pickContextualWord(code, index, allCodes, dictionary, fallbackWord) {
-  const cleanCode = normalizeForMatch(code).replace(/[^A-Z]/g, '');
-  if (!cleanCode) return sanitizeSingleWord(fallbackWord)[0] || fallbackWord;
-
-  const allWords = Object.values(dictionary || {})
-    .flatMap((val) => sanitizeSingleWord(val));
-
-  let candidates = allWords.filter((w) =>
-    normalizeForMatch(w).startsWith(cleanCode)
-  );
-
-  if (candidates.length === 0 && cleanCode.length > 1) {
-    candidates = allWords.filter((w) =>
-      normalizeForMatch(w).startsWith(cleanCode[0])
-    );
+function loadGrammarEntries(dictionary) {
+  let parsed = null;
+  try {
+    const raw = localStorage.getItem('bld_forge_grammar_dict_v1');
+    if (raw) parsed = JSON.parse(raw);
+  } catch (_) {
+    parsed = null;
   }
 
-  if (candidates.length === 0) {
-    const direct = sanitizeSingleWord(dictionary[cleanCode] || fallbackWord);
-    return direct[0] || fallbackWord;
+  const allEntries = [];
+
+  if (parsed && typeof parsed === 'object') {
+    for (const [key, list] of Object.entries(parsed)) {
+      if (!Array.isArray(list)) continue;
+      for (const item of list) {
+        if (item && item.word) {
+          allEntries.push({
+            key: String(key).toUpperCase(),
+            word: String(item.word).trim(),
+            role: String(item.role || '').trim().toLowerCase()
+          });
+        }
+      }
+    }
+  }
+
+  if (allEntries.length === 0 && dictionary && typeof dictionary === 'object') {
+    for (const [key, val] of Object.entries(dictionary)) {
+      const [wordsPart, rolesPart] = String(val || '').split('|');
+      const words = (wordsPart || '').split('/').map((s) => s.trim()).filter(Boolean);
+      const roles = (rolesPart || '').split('/').map((s) => s.trim().toLowerCase());
+      words.forEach((word, idx) => {
+        allEntries.push({
+          key: String(key).toUpperCase(),
+          word,
+          role: roles[idx] || roles[0] || ''
+        });
+      });
+    }
+  }
+
+  return allEntries;
+}
+
+/**
+ * Cerca nel dizionario grammaticale/pool una singola parola compatibile con la lettera
+ * e il ruolo atteso in base alla posizione nella sequenza.
+ */
+function pickContextualWord(code, index, allCodes, dictionary, fallbackWord) {
+  const cleanCode = normalizeForMatch(code).replace(/[^A-Z]/g, '');
+  const cleanFallback = String(fallbackWord || '').split('/')[0].split('|')[0].trim() || fallbackWord;
+  if (!cleanCode) return cleanFallback;
+
+  const expectedRole = getExpectedRoleForPosition(index);
+  const allEntries = loadGrammarEntries(dictionary);
+
+  const exactKeyEntries = allEntries.filter((e) => e.key === cleanCode);
+  const exactRoleMatches = exactKeyEntries.filter((e) => e.role === expectedRole);
+
+  const startsWithEntries = allEntries.filter((e) =>
+    normalizeForMatch(e.word).startsWith(cleanCode[0])
+  );
+  const startsWithRoleMatches = startsWithEntries.filter((e) => e.role === expectedRole);
+
+  let pool = [];
+  if (exactRoleMatches.length > 0) {
+    pool = exactRoleMatches;
+  } else if (startsWithRoleMatches.length > 0) {
+    pool = startsWithRoleMatches;
+  } else if (exactKeyEntries.length > 0) {
+    pool = exactKeyEntries;
+  } else if (startsWithEntries.length > 0) {
+    pool = startsWithEntries;
+  }
+
+  if (pool.length === 0) {
+    return cleanFallback;
   }
 
   const prevCode = allCodes[index - 1] || '';
   const nextCode = allCodes[index + 1] || '';
-  const contextSeed = `${cleanCode}|pos:${index}|prev:${prevCode}|next:${nextCode}|len:${allCodes.length}`;
-  const slot = index % 3;
+  const seed = `${cleanCode}|pos:${index}|role:${expectedRole}|prev:${prevCode}|next:${nextCode}|len:${allCodes.length}`;
+  const chosen = pool[hashString(seed) % pool.length];
 
-  let roleFiltered = candidates;
-  if (slot === 1) {
-    const verbLike = candidates.filter((w) => /(?:are|ere|ire|arsi|ersi|irsi|ando|endo)$/i.test(w.trim()));
-    if (verbLike.length > 0) roleFiltered = verbLike;
-  } else if (slot === 0) {
-    const nounLike = candidates.filter((w) => !/(?:are|ere|ire|arsi|ersi|irsi|ando|endo)$/i.test(w.trim()));
-    if (nounLike.length > 0) roleFiltered = nounLike;
-  }
-
-  const pool = roleFiltered.length > 0 ? roleFiltered : candidates;
-  const idx = hashString(contextSeed) % pool.length;
-  return pool[idx];
+  return chosen.word;
 }
 
 export function generateContextualMnemonic(rawSequence, pieceType, profile, dictionary, settings) {

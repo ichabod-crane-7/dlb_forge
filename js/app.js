@@ -362,11 +362,13 @@ function renderColorSlots() {
   refreshMnemonicOutput();
 }
 
-function cleanWordCandidate(raw) {
-  return String(raw || '')
-    .split('|')[0] // rimuove eventuale tag grammaticale come "| agg / agg"
-    .replace(/\s*\([^)]*\)\s*/g, ' ')
-    .trim();
+function normalizeRoleTag(rawRole) {
+  const r = String(rawRole || '').trim().toLowerCase();
+  if (r.startsWith('sogg') || r === 's' || r === 'nome' || r === 'n') return 'sogg';
+  if (r.startsWith('verb') || r === 'v') return 'verbo';
+  if (r.startsWith('agg') || r === 'a' || r === 'adj') return 'agg';
+  if (r.startsWith('ogg') || r === 'o' || r === 'obj') return 'ogg';
+  return '';
 }
 
 function parseDictionaryTxt(content, mode = 'auto') {
@@ -376,6 +378,7 @@ function parseDictionaryTxt(content, mode = 'auto') {
     .filter((l) => l && !l.startsWith('#') && !l.startsWith('//'));
 
   const imported = {};
+  const structuredByKey = {}; // { A: [ { word, role }, ... ] }
   let count = 0;
 
   for (const line of lines) {
@@ -383,50 +386,64 @@ function parseDictionaryTxt(content, mode = 'auto') {
 
     if (mode === 'auto' && explicitMatch) {
       const key = explicitMatch[1].toUpperCase();
-      const rawRest = explicitMatch[2].trim();
-      const parts = rawRest
+      const rest = explicitMatch[2].trim();
+      const [wordsPart, rolesPart] = rest.split('|');
+
+      const words = (wordsPart || '')
         .split('/')
-        .map(cleanWordCandidate)
+        .map((w) => w.replace(/\s*\([^)]*\)\s*/g, ' ').trim())
         .filter(Boolean);
 
-      if (parts.length > 0) {
-        // Sceglie una parola singola in modo deterministico in base alla chiave
-        let h = 0;
-        for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
-        imported[key] = parts[h % parts.length];
-        count++;
+      const roles = (rolesPart || '')
+        .split('/')
+        .map((r) => normalizeRoleTag(r));
+
+      if (words.length > 0) {
+        const items = words.map((word, idx) => ({
+          word,
+          role: roles[idx] || roles[0] || ''
+        }));
+
+        structuredByKey[key] = items;
+
+        // Salva comunque una parola singola pulita per la modalità "Fisso"
+        const preferred = items.find((it) => it.role === 'sogg') || items[0];
+        imported[key] = preferred.word;
+        count += items.length;
       }
       continue;
     }
 
-    const withoutRole = cleanWordCandidate(line);
-    const variants = withoutRole
-      .split('/')
-      .map((w) => w.replace(/^[-*•\d.)\s]+/, '').trim())
-      .filter(Boolean);
+    // Fallback per file con una parola per riga senza chiave o senza "|"
+    const cleanWord = (rest = line.split('|')[0])
+      .replace(/^[-*•\d.)\s]+/, '')
+      .trim();
 
-    for (const cleanWord of variants) {
-      const onlyLetters = cleanWord
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/[^A-Za-z]/g, '')
-        .toUpperCase();
+    const onlyLetters = cleanWord
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^A-Za-z]/g, '')
+      .toUpperCase();
 
-      if (!onlyLetters) continue;
+    if (!onlyLetters) continue;
 
-      if (mode === 'first1') {
-        if (!imported[onlyLetters[0]]) {
-          imported[onlyLetters[0]] = cleanWord;
-          count++;
-        }
-      } else if (onlyLetters.length >= 2) {
-        const pairKey = onlyLetters.slice(0, 2);
-        if (!imported[pairKey]) {
-          imported[pairKey] = cleanWord;
-          count++;
-        }
-      }
+    const targetKey = mode === 'first1' ? onlyLetters[0] : onlyLetters.slice(0, 2);
+    if (!targetKey) continue;
+
+    if (!structuredByKey[targetKey]) structuredByKey[targetKey] = [];
+    structuredByKey[targetKey].push({ word: cleanWord, role: '' });
+
+    if (!imported[targetKey]) {
+      imported[targetKey] = cleanWord;
     }
+    count++;
+  }
+
+  // Salva anche il dizionario grammaticale strutturato in localStorage per il motore contestuale
+  try {
+    localStorage.setItem('bld_forge_grammar_dict_v1', JSON.stringify(structuredByKey));
+  } catch (e) {
+    console.warn('Impossibile salvare dizionario grammaticale in localStorage:', e);
   }
 
   return { imported, count };
