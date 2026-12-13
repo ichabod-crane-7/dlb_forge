@@ -362,6 +362,13 @@ function renderColorSlots() {
   refreshMnemonicOutput();
 }
 
+function cleanWordCandidate(raw) {
+  return String(raw || '')
+    .split('|')[0] // rimuove eventuale tag grammaticale come "| agg / agg"
+    .replace(/\s*\([^)]*\)\s*/g, ' ')
+    .trim();
+}
+
 function parseDictionaryTxt(content, mode = 'auto') {
   const lines = content
     .split(/\r?\n/)
@@ -376,29 +383,49 @@ function parseDictionaryTxt(content, mode = 'auto') {
 
     if (mode === 'auto' && explicitMatch) {
       const key = explicitMatch[1].toUpperCase();
-      const word = explicitMatch[2].trim();
-      if (word) {
-        imported[key] = word;
+      const rawRest = explicitMatch[2].trim();
+      const parts = rawRest
+        .split('/')
+        .map(cleanWordCandidate)
+        .filter(Boolean);
+
+      if (parts.length > 0) {
+        // Sceglie una parola singola in modo deterministico in base alla chiave
+        let h = 0;
+        for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+        imported[key] = parts[h % parts.length];
         count++;
       }
       continue;
     }
 
-    const cleanWord = line.replace(/^[-*•\d.)\s]+/, '').trim();
-    const onlyLetters = cleanWord
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^A-Za-z]/g, '')
-      .toUpperCase();
+    const withoutRole = cleanWordCandidate(line);
+    const variants = withoutRole
+      .split('/')
+      .map((w) => w.replace(/^[-*•\d.)\s]+/, '').trim())
+      .filter(Boolean);
 
-    if (!onlyLetters) continue;
+    for (const cleanWord of variants) {
+      const onlyLetters = cleanWord
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^A-Za-z]/g, '')
+        .toUpperCase();
 
-    if (mode === 'first1') {
-      imported[onlyLetters[0]] = cleanWord;
-      count++;
-    } else if (onlyLetters.length >= 2) {
-      imported[onlyLetters.slice(0, 2)] = cleanWord;
-      count++;
+      if (!onlyLetters) continue;
+
+      if (mode === 'first1') {
+        if (!imported[onlyLetters[0]]) {
+          imported[onlyLetters[0]] = cleanWord;
+          count++;
+        }
+      } else if (onlyLetters.length >= 2) {
+        const pairKey = onlyLetters.slice(0, 2);
+        if (!imported[pairKey]) {
+          imported[pairKey] = cleanWord;
+          count++;
+        }
+      }
     }
   }
 

@@ -202,15 +202,22 @@ function hashString(str) {
  * Cerca nel dizionario/pool tutte le parole compatibili con una lettera o coppia,
  * variando la scelta in base all'indice del token e alle lettere circostanti.
  */
+function sanitizeSingleWord(entry) {
+  const withoutPipe = String(entry || '').split('|')[0].trim();
+  const candidates = withoutPipe
+    .split('/')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return candidates.length > 0 ? candidates : [withoutPipe].filter(Boolean);
+}
+
 function pickContextualWord(code, index, allCodes, dictionary, fallbackWord) {
   const cleanCode = normalizeForMatch(code).replace(/[^A-Z]/g, '');
-  if (!cleanCode) return fallbackWord;
+  if (!cleanCode) return sanitizeSingleWord(fallbackWord)[0] || fallbackWord;
 
   const allWords = Object.values(dictionary || {})
-    .map((w) => String(w).trim())
-    .filter(Boolean);
+    .flatMap((val) => sanitizeSingleWord(val));
 
-  // Raccoglie le parole che iniziano con la coppia (es. "AZ") o con la singola lettera (es. "A")
   let candidates = allWords.filter((w) =>
     normalizeForMatch(w).startsWith(cleanCode)
   );
@@ -222,10 +229,10 @@ function pickContextualWord(code, index, allCodes, dictionary, fallbackWord) {
   }
 
   if (candidates.length === 0) {
-    return dictionary[cleanCode] || fallbackWord;
+    const direct = sanitizeSingleWord(dictionary[cleanCode] || fallbackWord);
+    return direct[0] || fallbackWord;
   }
 
-  // Piccola preferenza per ruolo in base alla posizione nella frase (0: soggetto/nome, 1: azione/verbo, 2+: oggetto/dettaglio)
   const prevCode = allCodes[index - 1] || '';
   const nextCode = allCodes[index + 1] || '';
   const contextSeed = `${cleanCode}|pos:${index}|prev:${prevCode}|next:${nextCode}|len:${allCodes.length}`;
