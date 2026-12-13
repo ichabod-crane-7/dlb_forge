@@ -233,17 +233,37 @@
             </label>
           </div>
 
+          <!-- Editor Dizionario Deterministico (Collassabile) -->
           <div id="dictionary-editor-panel" class="dict-editor hidden">
             <hr class="divider" />
             <h3>Assegna Parola a Coppia o Lettera</h3>
             <p class="helper-text">
-              Inserisci 1 lettera (es. <code>A</code>) o 2 lettere (es. <code>AD</code>) e la parola fissa associata. Se non assegnata, l'app usa una sillaba fonetica deterministica fissa.
+              Inserisci 1 lettera (es. <code>A</code>) o 2 lettere (es. <code>AD</code>) e la parola fissa associata, oppure importa un file <code>.txt</code>.
             </p>
             <div class="dict-form-row">
               <input type="text" id="dict-key-input" class="text-input mono uppercase" maxlength="2" placeholder="AD" />
               <input type="text" id="dict-val-input" class="text-input" placeholder="Parola (es. Adamo)" />
               <button id="btn-save-dict-entry" class="btn-primary">Salva</button>
             </div>
+
+            <!-- Importazione / Esportazione file TXT -->
+            <div class="dict-import-box">
+              <div class="dict-import-header">
+                <span class="label-small">Importa / Esporta Dizionario (.txt)</span>
+                <select id="dict-import-mode" class="select-input compact-select">
+                  <option value="auto">Auto: "AD Parola" oppure prime 2 lettere</option>
+                  <option value="first2">Lista alfabetica → prime 2 lettere (Adamo = AD)</option>
+                  <option value="first1">Lista alfabetica → 1ª lettera (Ancora = A)</option>
+                </select>
+              </div>
+              <div class="action-row" style="margin-top: 8px;">
+                <input type="file" id="dict-file-input" accept=".txt,text/plain" class="hidden" />
+                <button type="button" id="btn-import-dict-txt" class="btn-secondary">Importa .txt</button>
+                <button type="button" id="btn-export-dict-txt" class="btn-secondary">Esporta .txt</button>
+              </div>
+              <div id="dict-import-feedback" class="helper-text"></div>
+            </div>
+
             <div id="custom-dict-list" class="custom-dict-list"></div>
           </div>
         </div>
