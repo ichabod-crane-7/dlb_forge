@@ -990,3 +990,22 @@ button {
   flex-wrap: wrap;
   gap: 6px;
 }
+
+.dict-import-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+}
+
+.dict-import-header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.compact-select {
+  padding: 7px 10px;
+  font-size: 13px;
+}
