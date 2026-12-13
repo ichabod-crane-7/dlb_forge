@@ -181,3 +181,105 @@ export function generateDeterministicMnemonic(rawInput, pieceType, profile, dict
     invalidLetters
   };
 }
+function normalizeForMatch(word) {
+  return String(word || '')
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase();
+}
+
+function hashString(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/**
+ * Cerca nel dizionario/pool tutte le parole compatibili con una lettera o coppia,
+ * variando la scelta in base all'indice del token e alle lettere circostanti.
+ */
+function pickContextualWord(code, index, allCodes, dictionary, fallbackWord) {
+  const cleanCode = normalizeForMatch(code).replace(/[^A-Z]/g, '');
+  if (!cleanCode) return fallbackWord;
+
+  const allWords = Object.values(dictionary || {})
+    .map((w) => String(w).trim())
+    .filter(Boolean);
+
+  // Raccoglie le parole che iniziano con la coppia (es. "AZ") o con la singola lettera (es. "A")
+  let candidates = allWords.filter((w) =>
+    normalizeForMatch(w).startsWith(cleanCode)
+  );
+
+  if (candidates.length === 0 && cleanCode.length > 1) {
+    candidates = allWords.filter((w) =>
+      normalizeForMatch(w).startsWith(cleanCode[0])
+    );
+  }
+
+  if (candidates.length === 0) {
+    return dictionary[cleanCode] || fallbackWord;
+  }
+
+  // Piccola preferenza per ruolo in base alla posizione nella frase (0: soggetto/nome, 1: azione/verbo, 2+: oggetto/dettaglio)
+  const prevCode = allCodes[index - 1] || '';
+  const nextCode = allCodes[index + 1] || '';
+  const contextSeed = `${cleanCode}|pos:${index}|prev:${prevCode}|next:${nextCode}|len:${allCodes.length}`;
+  const slot = index % 3;
+
+  let roleFiltered = candidates;
+  if (slot === 1) {
+    const verbLike = candidates.filter((w) => /(?:are|ere|ire|arsi|ersi|irsi|ando|endo)$/i.test(w.trim()));
+    if (verbLike.length > 0) roleFiltered = verbLike;
+  } else if (slot === 0) {
+    const nounLike = candidates.filter((w) => !/(?:are|ere|ire|arsi|ersi|irsi|ando|endo)$/i.test(w.trim()));
+    if (nounLike.length > 0) roleFiltered = nounLike;
+  }
+
+  const pool = roleFiltered.length > 0 ? roleFiltered : candidates;
+  const idx = hashString(contextSeed) % pool.length;
+  return pool[idx];
+}
+
+export function generateContextualMnemonic(rawSequence, pieceType, profile, dictionary, settings) {
+  const base = generateDeterministicMnemonic(rawSequence, pieceType, profile, dictionary, settings);
+  if (!base.tokens || base.tokens.length === 0) {
+    return base;
+  }
+
+  const allCodes = base.tokens.map((t) => t.code);
+  const updatedTokens = base.tokens.map((tok, idx) => {
+    const contextualWord = pickContextualWord(tok.code, idx, allCodes, dictionary, tok.word);
+    return {
+      ...tok,
+      word: contextualWord
+    };
+  });
+
+  const sep = settings.separator || ' • ';
+  let sentence = '';
+
+  if (settings.sentenceFormat === 'narrative') {
+    const parts = updatedTokens.map((t) =>
+      settings.showLetters ? `${t.word} (${t.code})` : t.word
+    );
+    sentence = parts.join(' ');
+    if (sentence) {
+      sentence = sentence.charAt(0).toUpperCase() + sentence.slice(1) + '.';
+    }
+  } else {
+    sentence = updatedTokens
+      .map((t) => (settings.showLetters ? `[${t.code}] ${t.word}` : t.word))
+      .join(sep);
+  }
+
+  return {
+    ...base,
+    tokens: updatedTokens,
+    sentence
+  };
+}
