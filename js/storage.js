@@ -88,6 +88,27 @@ export class StorageManager {
     delete this.state.dictionary[key];
     this.save();
   }
+  
+  bulkImportDictionary(entriesObj, replaceAll = false) {
+    if (replaceAll) {
+      this.state.dictionary = {};
+    }
+    for (const [k, v] of Object.entries(entriesObj)) {
+      const cleanKey = k.trim().toUpperCase();
+      const cleanWord = v.trim();
+      if (cleanKey && cleanWord) {
+        this.state.dictionary[cleanKey] = cleanWord;
+      }
+    }
+    this.save();
+  }
+
+  exportDictionaryAsTxt() {
+    return Object.entries(this.state.dictionary)
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([k, v]) => `${k} ${v}`)
+      .join('\n');
+  }
 
   getProfiles() {
     return this.state.profiles;

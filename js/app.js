@@ -336,6 +336,51 @@ function renderColorSlots() {
   refreshMnemonicOutput();
 }
 
+function parseDictionaryTxt(content, mode = 'auto') {
+  const lines = content
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith('#') && !l.startsWith('//'));
+
+  const imported = {};
+  let count = 0;
+
+  for (const line of lines) {
+    // Supporta formati espliciti: "AD Adamo", "AD = Adamo", "AD: Adamo", "AD - Adamo", "AD;Adamo", "AD,Adamo"
+    const explicitMatch = line.match(/^([A-Za-z]{1,2})\s*(?:[=:\-;,|\t]|\s+)\s*(.+)$/);
+
+    if (mode === 'auto' && explicitMatch) {
+      const key = explicitMatch[1].toUpperCase();
+      const word = explicitMatch[2].trim();
+      if (word) {
+        imported[key] = word;
+        count++;
+      }
+      continue;
+    }
+
+    // Altrimenti tratta la riga come parola semplice in ordine alfabetico
+    const cleanWord = line.replace(/^[-*•\d.)\s]+/, '').trim();
+    const onlyLetters = cleanWord
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^A-Za-z]/g, '')
+      .toUpperCase();
+
+    if (!onlyLetters) continue;
+
+    if (mode === 'first1') {
+      imported[onlyLetters[0]] = cleanWord;
+      count++;
+    } else if (onlyLetters.length >= 2) {
+      imported[onlyLetters.slice(0, 2)] = cleanWord;
+      count++;
+    }
+  }
+
+  return { imported, count };
+}
+
 function renderCustomDictionaryList() {
   const dict = store.getDictionary();
   const container = document.getElementById('custom-dict-list');
@@ -555,6 +600,44 @@ function setupGeneratorTab() {
     valEl.value = '';
     renderCustomDictionaryList();
     refreshMnemonicOutput();
+  });
+
+  const fileInput = document.getElementById('dict-file-input');
+  const importFeedback = document.getElementById('dict-import-feedback');
+
+  document.getElementById('btn-import-dict-txt').addEventListener('click', () => {
+    fileInput.value = '';
+    fileInput.click();
+  });
+
+  fileInput.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const text = await file.text();
+    const mode = document.getElementById('dict-import-mode').value;
+    const { imported, count } = parseDictionaryTxt(text, mode);
+
+    if (count === 0) {
+      importFeedback.textContent = 'Nessuna parola valida trovata nel file .txt.';
+      return;
+    }
+
+    store.bulkImportDictionary(imported, false);
+    renderCustomDictionaryList();
+    refreshMnemonicOutput();
+    importFeedback.textContent = `Importate ${count} associazioni dal file "${file.name}".`;
+  });
+
+  document.getElementById('btn-export-dict-txt').addEventListener('click', () => {
+    const txtContent = store.exportDictionaryAsTxt();
+    const blob = new Blob([txtContent], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'dizionario-bld.txt';
+    a.click();
+    URL.revokeObjectURL(url);
   });
 
   setDuplicateNotice('');
